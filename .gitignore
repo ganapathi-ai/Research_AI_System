@@ -1,0 +1,71 @@
+# ============================================================
+#  .gitignore — Protect secrets & exclude unnecessary files
+# ============================================================
+
+# CRITICAL: Never commit your API keys!
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+.env/
+
+# ChromaDB data (large vector files, regenerated on startup)
+chroma_db/
+*.sqlite3
+*.parquet
+
+# Streamlit
+.streamlit/secrets.toml
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Logs
+*.log
+logs/
+
+# Uploaded files (uploaded by users at runtime)
+uploads/
+temp/
+
+# OS
+.DS_Store
+desktop.ini
+
+# Ignore reference modules folder
+modules/
+
+# Word Docs
+*.docx
+
+# Claude
+.claude/

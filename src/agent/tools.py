@@ -1,0 +1,174 @@
+"""
+tools.py — Agent tools for web search and document retrieval.
+
+These tools are registered with the LangGraph agent so the LLM can
+decide when to call them. Each tool has a clear docstring that tells
+the LLM what it does and when to use it.
+"""
+
+import logging
+from typing import Optional, TYPE_CHECKING
+from langchain_community.tools.tavily_search import TavilySearchResults
+from langchain_core.tools import tool
+
+from src.utils.config import config
+
+if TYPE_CHECKING:
+    from langchain_community.vectorstores import Chroma
+
+logger = logging.getLogger(__name__)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Web Search Tool (Tavily)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def get_web_search_tool(max_results: int = 5, include_domains: Optional[list] = None) -> Optional[TavilySearchResults]:
+    """
+    Create a Tavily web search tool.
+    Returns None if TAVILY_API_KEY is not configured.
+    """
+    if not config.has_tavily:
+        logger.warning("Tavily API key not found — web search disabled.")
+        return None
+
+    kwargs = {
+        "max_results": max_results,
+        "api_key": config.tavily_api_key,
+        "search_depth": "advanced",    # Use advanced search for better results
+        "include_raw_content": False,  # Save tokens by using summaries
+        "include_images": False,
+    }
+    if include_domains:
+        kwargs["include_domains"] = include_domains
+
+    return TavilySearchResults(**kwargs)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Document Search Tool (ChromaDB RAG)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def create_rag_tool(vectorstore: "Chroma"):
+    """
+    Create a RAG document search tool bound to the given vectorstore.
+
+    This is a factory function because the vectorstore is created
+    at runtime (after users upload PDFs).
+
+    Args:
+        vectorstore: The ChromaDB store containing uploaded documents.
+
+    Returns:
+        A LangChain tool that searches the documents.
+    """
+    from src.rag.vectorstore import search_documents
+
+    @tool
+    def search_uploaded_documents(query: str) -> str:
+        """
+        Search through the user's uploaded PDF documents to find relevant information.
+
+        Use this tool when:
+        - The user asks about content from their uploaded files
+        - The question refers to specific documents, reports, or papers
+        - You need domain-specific or private information not on the web
+
+        Args:
+            query: The search query to find relevant document sections.
+
+        Returns:
+            Relevant text excerpts from uploaded documents with source citations.
+        """
+        docs = search_documents(query, vectorstore, k=5)
+
+        if not docs:
+            return "No relevant information found in uploaded documents."
+
+        results = []
+        for i, doc in enumerate(docs, start=1):
+            source = doc.metadata.get("source", "Unknown")
+            results.append(f"[Document {i} — {source}]\n{doc.page_content}\n")
+
+        return "\n---\n".join(results)
+
+    return search_uploaded_documents
+
+
+def format_web_results(raw_results: list) -> str:
+    """
+    Format raw Tavily search results into clean, readable text.
+
+    Args:
+        raw_results: List of dicts from TavilySearchResults
+
+    Returns:
+        Formatted string with titles, URLs and content snippets.
+    """
+    if not raw_results:
+        return "No web search results found."
+
+    formatted = []
+    for i, result in enumerate(raw_results, start=1):
+        title = result.get("title", "No title")
+        url = result.get("url", "")
+        content = result.get("content", "")
+        formatted.append(
+            f"[Source {i}] {title}\n"
+            f"URL: {url}\n"
+            f"Content Snippet: {content}\n"
+        )
+
+    return "\n---\n".join(formatted)
+
+def scrape_urls(urls: list) -> str:
+    """Scrape the full text of the given URLs."""
+    import requests
+    from bs4 import BeautifulSoup
+    
+    scraped_content = []
+    
+    for url in urls[:2]: # Only top 2 to save time and token context
+        text = ""
+        # 1. Try Firecrawl first if configured
+        if config.has_firecrawl:
+            try:
+                headers = {
+                    "Authorization": f"Bearer {config.firecrawl_api_key}",
+                    "Content-Type": "application/json"
+                }
+                payload = {"url": url, "formats": ["markdown"]}
+                # Firecrawl is slow, so give it 15 seconds
+                res = requests.post("https://api.firecrawl.dev/v1/scrape", headers=headers, json=payload, timeout=15)
+                if res.status_code == 200:
+                    data = res.json()
+                    if data.get("success") and "markdown" in data.get("data", {}):
+                        text = data["data"]["markdown"]
+                        # Truncate aggressively to avoid massive context limits (Groq has 8000 TPM limit)
+                        text = text[:800] 
+                        scraped_content.append(f"--- Full Text from {url} (via Firecrawl) ---\n{text}\n")
+                        continue # Skip fallback
+            except Exception as e:
+                logger.warning(f"Firecrawl failed for {url}: {e}, falling back to BeautifulSoup.")
+
+        # 2. Fallback to BeautifulSoup if Firecrawl failed or is not configured
+        try:
+            res = requests.get(url, timeout=5)
+            if res.status_code == 200:
+                soup = BeautifulSoup(res.content, "html.parser")
+                # Remove scripts and styles
+                for script in soup(["script", "style"]):
+                    script.extract()
+                text = soup.get_text(separator=' ')
+                # Clean up whitespace
+                lines = (line.strip() for line in text.splitlines())
+                chunks = (phrase.strip() for line in lines for phrase in line.split("  "))
+                text = ' '.join(chunk for chunk in chunks if chunk)
+                # Truncate aggressively to avoid massive context limits (Groq has 8000 TPM limit)
+                text = text[:800] 
+                scraped_content.append(f"--- Full Text from {url} ---\n{text}\n")
+        except Exception:
+            pass
+            
+    return "\n".join(scraped_content)
+

@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DTuning — Autonomous AI Research Intelligence</title>
+    <meta name="description" content="DTuning is an autonomous AI research agent that discovers, analyzes, connects, and synthesizes knowledge at machine speed.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 3D Canvas Layer -->
+    <div id="three-canvas"></div>
+
+    <!-- Atmospheric Overlays -->
+    <div class="atmosphere">
+        <div class="vignette"></div>
+        <div class="scanlines"></div>
+        <div class="grain"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav id="main-nav">
+        <div class="nav-inner">
+            <a href="#" class="logo" aria-label="DTuning Home">
+                <div class="logo-mark">
+                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                        <circle cx="14" cy="14" r="12" stroke="url(#logoGrad)" stroke-width="1.5"/>
+                        <circle cx="14" cy="14" r="5" fill="url(#logoGrad)"/>
+                        <circle cx="14" cy="14" r="2" fill="white"/>
+                        <line x1="14" y1="2" x2="14" y2="9" stroke="url(#logoGrad)" stroke-width="1"/>
+                        <line x1="14" y1="19" x2="14" y2="26" stroke="url(#logoGrad)" stroke-width="1"/>
+                        <line x1="2" y1="14" x2="9" y2="14" stroke="url(#logoGrad)" stroke-width="1"/>
+                        <line x1="19" y1="14" x2="26" y2="14" stroke="url(#logoGrad)" stroke-width="1"/>
+                        <defs>
+                            <linearGradient id="logoGrad" x1="0" y1="0" x2="28" y2="28">
+                                <stop offset="0%" stop-color="#00d4ff"/>
+                                <stop offset="100%" stop-color="#7b2ff7"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                </div>
+                <span class="logo-text">DTuning</span>
+            </a>
+            <div class="nav-links">
+                <a href="#research" class="nav-link">Research</a>
+                <a href="#agent" class="nav-link">Agent</a>
+                <a href="#intelligence" class="nav-link">Intelligence</a>
+                <a href="#platform" class="nav-link">Platform</a>
+                <a href="#about" class="nav-link">About</a>
+                <button id="nav-launch-btn" class="nav-cta">Launch Agent</button>
+            </div>
+            <button id="mobile-menu-toggle" class="mobile-toggle" aria-label="Toggle menu">
+                <span></span><span></span><span></span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Mobile Menu -->
+    <div id="mobile-menu" class="mobile-menu">
+        <a href="#research" class="mobile-link">Research</a>
+        <a href="#agent" class="mobile-link">Agent</a>
+        <a href="#intelligence" class="mobile-link">Intelligence</a>
+        <a href="#platform" class="mobile-link">Platform</a>
+        <a href="#about" class="mobile-link">About</a>
+        <button class="mobile-cta">Launch Agent</button>
+    </div>
+
+    <!-- Main Content -->
+    <main id="app-content">
+
+        <!-- ============================== -->
+        <!-- HERO SECTION                   -->
+        <!-- ============================== -->
+        <section id="hero" class="hero-section">
+            <div class="hero-content">
+                <div class="hero-badge">
+                    <span class="badge-dot"></span>
+                    Autonomous Intelligence Online
+                </div>
+                <h1 class="hero-title">
+                    <span class="title-line">Research,</span>
+                    <span class="title-line gradient-text">Tuned by Intelligence.</span>
+                </h1>
+                <p class="hero-subtitle">
+                    DTuning is an autonomous AI research agent that discovers, analyzes,
+                    connects, and synthesizes knowledge at machine speed.
+                </p>
+                <div class="hero-ctas">
+                    <button id="hero-launch-btn" class="btn btn-primary">
+                        <span class="btn-text">Launch Research Agent</span>
+                        <span class="btn-arrow">→</span>
+                        <div class="btn-pulse"></div>
+                    </button>
+                    <a href="#intelligence" class="btn btn-secondary">
+                        <span class="btn-text">Explore Intelligence</span>
+                    </a>
+                </div>
+                <div class="hero-stats">
+                    <div class="stat">
+                        <span class="stat-value" data-count="1000">0</span><span class="stat-suffix">+</span>
+                        <span class="stat-label">Sources Indexed</span>
+                    </div>
+                    <div class="stat-divider"></div>
+                    <div class="stat">
+                        <span class="stat-value" data-count="50">0</span><span class="stat-suffix">ms</span>
+                        <span class="stat-label">Avg Response</span>
+                    </div>
+                    <div class="stat-divider"></div>
+                    <div class="stat">
+                        <span class="stat-value" data-count="7">0</span><span class="stat-suffix">x</span>
+                        <span class="stat-label">Deeper Analysis</span>
+                    </div>
+                </div>
+            </div>
+            <div class="hero-scroll-indicator">
+                <span class="scroll-text">Scroll to explore</span>
+                <div class="scroll-line"></div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- RESEARCH AGENT CONSOLE         -->
+        <!-- ============================== -->
+        <section id="agent" class="agent-section">
+            <div class="section-container">
+                <div class="section-header">
+                    <span class="section-tag">AI Research Interface</span>
+                    <h2 class="section-title">The Research<br><span class="gradient-text">Operating System</span></h2>
+                    <p class="section-desc">
+                        An immersive workspace where autonomous agents reason, search,
+                        and synthesize in real time.
+                    </p>
+                </div>
+
+                <!-- Agent Console -->
+                <div id="research-console" class="research-console">
+                    <!-- Console Header -->
+                    <div class="console-header">
+                        <div class="console-header-left">
+                            <div class="console-dots">
+                                <span class="dot dot-red"></span>
+                                <span class="dot dot-yellow"></span>
+                                <span class="dot dot-green"></span>
+                            </div>
+                            <span class="console-title">DTuning Research Agent</span>
+                        </div>
+                        <div class="console-header-right">
+                            <span id="agent-status-indicator" class="status-indicator">
+                                <span class="status-dot idle"></span>
+                                <span class="status-text">Idle</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Console Body -->
+                    <div class="console-body">
+                        <!-- Input Area -->
+                        <div class="console-input-area">
+                            <div class="input-wrapper">
+                                <span class="input-prefix">❯</span>
+                                <input
+                                    type="text"
+                                    id="research-input"
+                                    placeholder="Enter your research query..."
+                                    autocomplete="off"
+                                    aria-label="Research query input"
+                                />
+                                <button id="research-submit" class="input-submit" aria-label="Submit research query">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                        <polyline points="12 5 19 12 12 19"></polyline>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="input-suggestions">
+                                <button class="suggestion-chip" data-query="What are the latest breakthroughs in quantum computing?">Quantum Computing</button>
+                                <button class="suggestion-chip" data-query="Analyze the impact of AI on healthcare diagnostics">AI Healthcare</button>
+                                <button class="suggestion-chip" data-query="Research sustainable energy solutions for 2025">Clean Energy</button>
+                            </div>
+                        </div>
+
+                        <!-- Document Upload -->
+                        <div class="doc-upload-area">
+                            <div class="doc-upload-header">
+                                <span class="doc-upload-icon">📄</span>
+                                <span class="doc-upload-label">Uploaded Documents</span>
+                                <span id="doc-count" class="doc-count">0 files</span>
+                                <button id="doc-clear-btn" class="doc-clear-btn" style="display:none;" aria-label="Clear documents">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                </button>
+                            </div>
+                            <div class="doc-upload-controls">
+                                <input type="file" id="doc-file-input" accept=".pdf,.docx,.doc,.xlsx,.pptx,.txt,.md,.csv" multiple style="display: none;">
+                                <button id="doc-upload-btn" class="doc-upload-btn">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                    Upload Files
+                                </button>
+                                <span id="doc-status" class="doc-status"></span>
+                            </div>
+                            <div id="doc-list" class="doc-list"></div>
+                            <p class="doc-hint">Upload files to enable document-aware research. The agent will search both web and your files.</p>
+                        </div>
+
+                        <!-- Agent Pipeline Visualization -->
+                        <div id="agent-pipeline" class="agent-pipeline">
+                            <div class="pipeline-stage" data-stage="understand">
+                                <div class="stage-icon">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                                </div>
+                                <span class="stage-label">Understand</span>
+                                <div class="stage-progress"></div>
+                            </div>
+                            <div class="pipeline-connector"></div>
+                            <div class="pipeline-stage" data-stage="search">
+                                <div class="stage-icon">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                </div>
+                                <span class="stage-label">Search</span>
+                                <div class="stage-progress"></div>
+                            </div>
+                            <div class="pipeline-connector"></div>
+                            <div class="pipeline-stage" data-stage="retrieve">
+                                <div class="stage-icon">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                </div>
+                                <span class="stage-label">Retrieve</span>
+                                <div class="stage-progress"></div>
+                            </div>
+                            <div class="pipeline-connector"></div>
+                            <div class="pipeline-stage" data-stage="analyze">
+                                <div class="stage-icon">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                                </div>
+                                <span class="stage-label">Analyze</span>
+                                <div class="stage-progress"></div>
+                            </div>
+                            <div class="pipeline-connector"></div>
+                            <div class="pipeline-stage" data-stage="connect">
+                                <div class="stage-icon">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                                </div>
+                                <span class="stage-label">Connect</span>
+                                <div class="stage-progress"></div>
+                            </div>
+                            <div class="pipeline-connector"></div>
+                            <div class="pipeline-stage" data-stage="synthesize">
+                                <div class="stage-icon">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                                </div>
+                                <span class="stage-label">Synthesize</span>
+                                <div class="stage-progress"></div>
+                            </div>
+                        </div>
+
+                        <!-- Results Area -->
+                        <div id="results-area" class="results-area" style="display:none;">
+                            <!-- Agent Process Log -->
+                            <div id="process-log" class="process-log"></div>
+
+                            <!-- Findings -->
+                            <div id="findings-panel" class="findings-panel" style="display:none;">
+                                <div class="findings-header">
+                                    <h3 class="findings-title">Research Findings</h3>
+                                    <div class="findings-meta">
+                                        <span id="finding-count" class="finding-count">0 sources</span>
+                                        <span id="confidence-score" class="confidence-score"></span>
+                                    </div>
+                                </div>
+                                <div id="findings-list" class="findings-list"></div>
+                            </div>
+
+                            <!-- Report -->
+                            <div id="report-panel" class="report-panel" style="display:none;">
+                                <div class="report-header">
+                                    <h3 class="report-title">Synthesized Report</h3>
+                                    <div class="report-actions">
+                                        <button id="download-word" class="report-action-btn" title="Download as Word Doc">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                        </button>
+                                        <button id="copy-report" class="report-action-btn" title="Copy report">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="report-content" class="report-content"></div>
+                                
+                                <div id="data-evidence-panel" style="display: none; margin-top: 30px;">
+                                    <h3 class="report-title" style="margin-bottom: 15px; font-size: 14px; color: #a1a1aa; display: flex; align-items: center; gap: 8px;">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+                                        Data Evidence & Metrics
+                                    </h3>
+                                    <div id="data-metrics" style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 20px;"></div>
+                                    <div id="data-charts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;"></div>
+                                </div>
+
+                                <h3 class="report-title" style="margin-top: 30px; margin-bottom: 15px; font-size: 14px; color: #a1a1aa;">Knowledge Graph</h3>
+                                <div style="position: relative;">
+                                    <div id="report-graph" class="report-graph" style="height: 400px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);"></div>
+                                    <div class="graph-overlay" style="position: absolute; bottom: 10px; right: 10px; pointer-events: none; z-index: 1000;">
+                                        <div class="graph-controls" style="pointer-events: auto; display: flex; gap: 4px; background: rgba(0,0,0,0.6); padding: 4px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                            <button class="graph-btn" id="report-graph-zoom-in" title="Zoom In" style="width: 28px; height: 28px; background: rgba(255,255,255,0.1); border: none; color: white; border-radius: 4px; cursor: pointer;">+</button>
+                                            <button class="graph-btn" id="report-graph-zoom-out" title="Zoom Out" style="width: 28px; height: 28px; background: rgba(255,255,255,0.1); border: none; color: white; border-radius: 4px; cursor: pointer;">-</button>
+                                            <button class="graph-btn" id="report-graph-reset" title="Reset View" style="width: 28px; height: 28px; background: rgba(255,255,255,0.1); border: none; color: white; border-radius: 4px; cursor: pointer;">🔄</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Start New Research Button -->
+                            <div class="new-research-container" style="text-align: center; margin-top: 30px; margin-bottom: 10px;">
+                                <button id="new-research-btn" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 8px;">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                                    Start New Research
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- KNOWLEDGE GRAPH SECTION        -->
+        <!-- ============================== -->
+        <section id="intelligence" class="knowledge-section">
+            <div class="section-container">
+                <div class="section-header">
+                    <span class="section-tag">Knowledge Graph</span>
+                    <h2 class="section-title">Intelligence<br><span class="gradient-text">Visualized</span></h2>
+                    <p class="section-desc">
+                        Every connection matters. Watch as DTuning transforms scattered data
+                        into an explorable web of knowledge.
+                    </p>
+                </div>
+                <div class="graph-container">
+                    <canvas id="knowledge-canvas"></canvas>
+                    <div class="graph-overlay">
+                        <div class="graph-controls">
+                            <button class="graph-btn" id="graph-zoom-in" title="Zoom In">+</button>
+                            <button class="graph-btn" id="graph-zoom-out" title="Zoom Out">−</button>
+                            <button class="graph-btn" id="graph-reset" title="Reset View">⟲</button>
+                        </div>
+                    </div>
+                    <div id="graph-tooltip" class="graph-tooltip"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- FEATURES SECTION               -->
+        <!-- ============================== -->
+        <section id="research" class="features-section">
+            <div class="section-container">
+                <div class="section-header center">
+                    <span class="section-tag">Capabilities</span>
+                    <h2 class="section-title">Built for <span class="gradient-text">Deep Research</span></h2>
+                </div>
+                <div class="features-grid">
+                    <div class="feature-card" data-delay="0">
+                        <div class="feature-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#featGrad1)" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                            <defs><linearGradient id="featGrad1" x1="0" y1="0" x2="24" y2="24"><stop offset="0%" stop-color="#00d4ff"/><stop offset="100%" stop-color="#7b2ff7"/></linearGradient></defs>
+                        </div>
+                        <h3 class="feature-title">Autonomous Research</h3>
+                        <p class="feature-desc">DTuning explores sources continuously, expanding the research space far beyond the initial query.</p>
+                        <div class="feature-glow"></div>
+                    </div>
+                    <div class="feature-card" data-delay="1">
+                        <div class="feature-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#featGrad2)" stroke-width="1.5"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                            <defs><linearGradient id="featGrad2" x1="0" y1="0" x2="24" y2="24"><stop offset="0%" stop-color="#7b2ff7"/><stop offset="100%" stop-color="#ff2d95"/></linearGradient></defs>
+                        </div>
+                        <h3 class="feature-title">Deep Reasoning</h3>
+                        <p class="feature-desc">Connects evidence, identifies patterns, and builds structured arguments from fragmented information.</p>
+                        <div class="feature-glow"></div>
+                    </div>
+                    <div class="feature-card" data-delay="2">
+                        <div class="feature-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#featGrad3)" stroke-width="1.5"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                            <defs><linearGradient id="featGrad3" x1="0" y1="0" x2="24" y2="24"><stop offset="0%" stop-color="#00d4ff"/><stop offset="100%" stop-color="#7b2ff7"/></linearGradient></defs>
+                        </div>
+                        <h3 class="feature-title">Knowledge Graph</h3>
+                        <p class="feature-desc">Transforms disconnected information into an explorable, interactive network of relationships.</p>
+                        <div class="feature-glow"></div>
+                    </div>
+                    <div class="feature-card" data-delay="3">
+                        <div class="feature-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#featGrad4)" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                            <defs><linearGradient id="featGrad4" x1="0" y1="0" x2="24" y2="24"><stop offset="0%" stop-color="#ff2d95"/><stop offset="100%" stop-color="#7b2ff7"/></linearGradient></defs>
+                        </div>
+                        <h3 class="feature-title">Source-Aware Results</h3>
+                        <p class="feature-desc">Every major insight is traceable back to supporting sources with full citation chains.</p>
+                        <div class="feature-glow"></div>
+                    </div>
+                    <div class="feature-card" data-delay="4">
+                        <div class="feature-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#featGrad5)" stroke-width="1.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                            <defs><linearGradient id="featGrad5" x1="0" y1="0" x2="24" y2="24"><stop offset="0%" stop-color="#7b2ff7"/><stop offset="100%" stop-color="#00d4ff"/></linearGradient></defs>
+                        </div>
+                        <h3 class="feature-title">Continuous Discovery</h3>
+                        <p class="feature-desc">Research doesn't stop at the first answer. DTuning keeps searching for stronger evidence.</p>
+                        <div class="feature-glow"></div>
+                    </div>
+                    <div class="feature-card" data-delay="5">
+                        <div class="feature-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#featGrad6)" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                            <defs><linearGradient id="featGrad6" x1="0" y1="0" x2="24" y2="24"><stop offset="0%" stop-color="#00d4ff"/><stop offset="100%" stop-color="#ff2d95"/></linearGradient></defs>
+                        </div>
+                        <h3 class="feature-title">RAG Intelligence</h3>
+                        <p class="feature-desc">Upload documents and DTuning builds semantic indexes for deep document-level research.</p>
+                        <div class="feature-glow"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- AGENT PIPELINE SECTION         -->
+        <!-- ============================== -->
+        <section id="platform" class="pipeline-section">
+            <div class="section-container">
+                <div class="section-header center">
+                    <span class="section-tag">How It Works</span>
+                    <h2 class="section-title">Seven Stages of<br><span class="gradient-text">Autonomous Intelligence</span></h2>
+                </div>
+                <div class="pipeline-visual">
+                    <div class="pipeline-ring">
+                        <div class="ring-segment" data-step="1">
+                            <div class="segment-inner">
+                                <span class="segment-num">01</span>
+                                <span class="segment-label">Understand</span>
+                            </div>
+                        </div>
+                        <div class="ring-segment" data-step="2">
+                            <div class="segment-inner">
+                                <span class="segment-num">02</span>
+                                <span class="segment-label">Search</span>
+                            </div>
+                        </div>
+                        <div class="ring-segment" data-step="3">
+                            <div class="segment-inner">
+                                <span class="segment-num">03</span>
+                                <span class="segment-label">Retrieve</span>
+                            </div>
+                        </div>
+                        <div class="ring-segment" data-step="4">
+                            <div class="segment-inner">
+                                <span class="segment-num">04</span>
+                                <span class="segment-label">Analyze</span>
+                            </div>
+                        </div>
+                        <div class="ring-segment" data-step="5">
+                            <div class="segment-inner">
+                                <span class="segment-num">05</span>
+                                <span class="segment-label">Connect</span>
+                            </div>
+                        </div>
+                        <div class="ring-segment" data-step="6">
+                            <div class="segment-inner">
+                                <span class="segment-num">06</span>
+                                <span class="segment-label">Reason</span>
+                            </div>
+                        </div>
+                        <div class="ring-segment" data-step="7">
+                            <div class="segment-inner">
+                                <span class="segment-num">07</span>
+                                <span class="segment-label">Synthesize</span>
+                            </div>
+                        </div>
+                        <div class="ring-center">
+                            <div class="ring-center-dot"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- ABOUT / FOOTER SECTION         -->
+        <!-- ============================== -->
+        <section id="about" class="footer-section">
+            <div class="footer-glow"></div>
+            <div class="section-container">
+                <div class="footer-content">
+                    <h2 class="footer-headline">Turn information<br>into <span class="gradient-text">intelligence.</span></h2>
+                    <p class="footer-subtitle">Experience the future of autonomous research.</p>
+                    <button id="footer-launch-btn" class="btn btn-primary btn-lg">
+                        <span class="btn-text">Launch DTuning</span>
+                        <span class="btn-arrow">→</span>
+                        <div class="btn-pulse"></div>
+                    </button>
+                    <div class="footer-bottom">
+                        <div class="footer-brand">
+                            <div class="logo-mark small">
+                                <svg width="20" height="20" viewBox="0 0 28 28" fill="none">
+                                    <circle cx="14" cy="14" r="12" stroke="url(#logoGrad2)" stroke-width="1.5"/>
+                                    <circle cx="14" cy="14" r="5" fill="url(#logoGrad2)"/>
+                                    <defs>
+                                        <linearGradient id="logoGrad2" x1="0" y1="0" x2="28" y2="28">
+                                            <stop offset="0%" stop-color="#00d4ff"/>
+                                            <stop offset="100%" stop-color="#7b2ff7"/>
+                                        </linearGradient>
+                                    </defs>
+                                </svg>
+                            </div>
+                            <span>DTuning</span>
+                        </div>
+                        <div class="footer-links">
+                            <a href="#research">Research</a>
+                            <a href="#agent">Agent</a>
+                            <a href="#intelligence">Intelligence</a>
+                            <a href="#platform">Platform</a>
+                        </div>
+                        <div class="footer-status">
+                            <span class="status-dot online"></span>
+                            <span class="status-label">All Systems Operational</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Research Console Modal -->
+    <div id="console-modal" class="modal-overlay" style="display:none;">
+        <div class="modal-content">
+            <button id="modal-close" class="modal-close" aria-label="Close modal">✕</button>
+            <div id="modal-console-container"></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+            onerror="this.onerror=null; this.src='https://unpkg.com/three@0.128.0/build/three.min.js'"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
+            onerror="this.onerror=null; this.src='https://unpkg.com/gsap@3.12.5/dist/gsap.min.js'"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"
+            onerror="this.onerror=null; this.src='https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js'"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"
+            onerror="window._markedFallback=true"></script>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="script.js?v=5"></script>
+</body>
+</html>
