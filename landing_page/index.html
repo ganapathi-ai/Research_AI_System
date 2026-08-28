@@ -291,20 +291,37 @@
                                 <div id="analytics-btn-container" style="display:none; margin-top:28px;"></div>
 
                                 <div id="data-evidence-panel" style="display: none; margin-top: 32px;">
-                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
-                                        <div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(123,47,247,0.2));display:flex;align-items:center;justify-content:center;border:1px solid rgba(0,212,255,0.25)">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-                                        </div>
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap">
                                         <div>
                                             <h3 style="margin:0;font-size:0.95rem;font-weight:600;color:#e8e8f0;font-family:'Inter',sans-serif">Analytics Dashboard</h3>
                                             <p style="margin:0;font-size:0.75rem;color:#6b6b80;font-family:'Inter',sans-serif">Data evidence &amp; advanced visualizations extracted from research</p>
+                                        </div>
+                                        <div style="margin-left:auto;display:flex;gap:8px">
+                                            <button id="download-analytics" class="report-action-btn" title="Download Analytics as Word Doc" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:0.75rem;font-family:'Inter',sans-serif">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                                Analytics
+                                            </button>
+                                            <button id="download-combined" class="report-action-btn" title="Download Everything as Word Doc" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:0.75rem;font-family:'Inter',sans-serif">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                                Combined
+                                            </button>
+                                            <button id="load-more-charts" class="report-action-btn" title="Load more charts" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:0.75rem;font-family:'Inter',sans-serif;background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(123,47,247,0.15));border:1px solid rgba(0,212,255,0.3)">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                                                More Charts
+                                            </button>
                                         </div>
                                     </div>
                                     <div id="data-metrics" style="display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 22px;"></div>
                                     <div id="data-charts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;"></div>
                                 </div>
 
-                                <h3 class="report-title" style="margin-top: 30px; margin-bottom: 15px; font-size: 14px; color: #a1a1aa;">Knowledge Graph</h3>
+                                <h3 class="report-title" style="margin-top: 30px; margin-bottom: 15px; font-size: 14px; color: #a1a1aa; display:flex; align-items:center; gap:8px">
+                                    Knowledge Graph
+                                    <button id="download-graph" class="report-action-btn" title="Download Graph as Word Doc" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font-size:0.7rem;font-family:'Inter',sans-serif;margin-left:8px">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                        Graph
+                                    </button>
+                                </h3>
                                 <div style="position: relative;">
                                     <div id="report-graph" class="report-graph" style="height: 400px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);"></div>
                                     <div class="graph-overlay" style="position: absolute; bottom: 10px; right: 10px; pointer-events: none; z-index: 1000;">
@@ -550,6 +567,6 @@
             onerror="window._markedFallback=true"></script>
     <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="script.js?v=9"></script>
+    <script src="script.js?v=10"></script>
 </body>
 </html>

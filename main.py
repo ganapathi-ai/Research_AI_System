@@ -249,23 +249,37 @@ async def analytics_more(req: AnalyticsRequest):
         _generate_enriched_analytics_graph,
         _extract_topic_charts,
     )
-    offset = len(req.metrics or []) + (req.page or 1) * 5
+    page = req.page or 1
+    chart_offset = page * 2
+    metric_offset = page * 2
+
     base_charts = _extract_report_data_charts(req.query, req.report)
     topic_charts = _extract_topic_charts(req.query)
     merged = (base_charts or []) + (topic_charts or [])
-    new_charts = merged[offset:offset + 3] if len(merged) > offset else []
+    new_charts = merged[chart_offset:chart_offset + 2] if len(merged) > chart_offset else []
+
     extra_metrics = _extract_fallback_metrics(req.query, req.report)
-    new_metrics = extra_metrics[(req.page or 1) * 4:(req.page or 1) * 4 + 4] if extra_metrics else []
+    clean_extra_metrics = []
+    if extra_metrics:
+        for m in extra_metrics:
+            if "—" in m:
+                val, desc = m.split("—", 1)
+                clean_extra_metrics.append(f"{val.strip()} — {desc.strip()} | ")
+            else:
+                clean_extra_metrics.append(f"{m[:10]} — {m} | ")
+    new_metrics = clean_extra_metrics[metric_offset:metric_offset + 2]
+
     graph = _generate_enriched_analytics_graph(req.query, req.report, req.sources)
     if graph and graph.get("nodes"):
-        start = (req.page or 1) * 6
-        graph["nodes"] = graph["nodes"][start:start + 6]
+        start = page * 4
+        graph["nodes"] = graph["nodes"][start:start + 4]
         graph["edges"] = [
             e for e in graph.get("edges", [])
             if any(n.get("id") == e.get("source") for n in graph["nodes"])
             and any(n.get("id") == e.get("target") for n in graph["nodes"])
         ]
-    has_more = (offset + 3) < len(merged)
+    
+    has_more = (chart_offset + 2) < len(merged) or (metric_offset + 2) < len(clean_extra_metrics)
     return AnalyticsResponse(
         metrics=new_metrics,
         charts=new_charts,
