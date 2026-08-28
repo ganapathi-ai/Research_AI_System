@@ -29,9 +29,9 @@ BROWSER_HEADERS = {
 
 # Available Groq models (in order of preference)
 GROQ_MODELS = [
-    "openai/gpt-oss-120b",            # Best quality Groq model
-    "qwen/qwen3.8-27b",               # Fallback Groq model
-    "openai/gpt-oss-20b",             # Fastest Groq model
+    "llama-3.3-70b-versatile",        # Best quality Groq model
+    "llama-3.1-70b-versatile",        # Fallback quality model
+    "llama-3.1-8b-instant",           # Fastest Groq model
 ]
 
 # Available OpenRouter free models (in order of preference)

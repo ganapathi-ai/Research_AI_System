@@ -67,6 +67,16 @@ class ChatResponse(BaseModel):
     metrics: Optional[List[str]] = None
     charts: Optional[List[dict]] = None
 
+class AnalyticsRequest(BaseModel):
+    query: str
+    report: str
+    sources: List[str] = []
+
+class AnalyticsResponse(BaseModel):
+    metrics: List[str]
+    charts: List[dict]
+    graph_data: Optional[dict] = None
+
 class ExportRequest(BaseModel):
     markdown_content: str
 
@@ -114,6 +124,22 @@ async def chat_endpoint(req: ChatRequest):
         metrics=final_state.get("metrics", []),
         charts=final_state.get("charts", [])
     )
+
+
+@app.post("/api/analytics", response_model=AnalyticsResponse)
+async def analytics_endpoint(req: AnalyticsRequest):
+    """Second-query endpoint: generates analytics dashboard from a completed research report."""
+    from src.agent.nodes import generate_analytics_report
+    try:
+        result = generate_analytics_report(req.query, req.report, req.sources)
+        return AnalyticsResponse(
+            metrics=result.get("metrics", []),
+            charts=result.get("charts", []),
+            graph_data=result.get("graph_data")
+        )
+    except Exception as e:
+        logger.error(f"Analytics generation failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/upload")
 async def upload_document(files: List[UploadFile] = File(...)):

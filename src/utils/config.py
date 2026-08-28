@@ -46,6 +46,10 @@ class Config:
     # ChromaDB
     chroma_persist_dir: str = field(default_factory=lambda: get_secret("CHROMA_PERSIST_DIR", "./chroma_db"))
 
+    # Kaggle API (optional — for dataset search)
+    kaggle_username: str = field(default_factory=lambda: get_secret("KAGGLE_USERNAME", ""))
+    kaggle_key: str = field(default_factory=lambda: get_secret("KAGGLE_KEY", ""))
+
     def validate(self) -> dict:
         """
         Check which API keys are available.
@@ -112,6 +116,12 @@ class Config:
     @property
     def has_firecrawl(self) -> bool:
         return bool(self.firecrawl_api_key and self.firecrawl_api_key != "your_firecrawl_api_key_here")
+
+    @property
+    def has_kaggle(self) -> bool:
+        return bool(self.kaggle_username and self.kaggle_key
+                    and self.kaggle_username != "your_kaggle_username_here"
+                    and self.kaggle_key != "your_kaggle_key_here")
 
     @property
     def active_llm(self) -> str:

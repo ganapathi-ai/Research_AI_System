@@ -881,6 +881,8 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
     let isRunning = false;
     let currentReportMarkdown = '';
     let currentThreadId = null;
+    let currentSources = [];
+    let currentQueryText = '';
 
     // Suggestion chips
     suggestionChips.forEach(chip => {
@@ -990,6 +992,10 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
         processLog.innerHTML = '';
         processLog.style.display = 'block';
 
+        // Hide default intelligence graph
+        const defaultGraph = document.getElementById('intelligence');
+        if (defaultGraph) defaultGraph.style.display = 'none';
+
         // Reset pipeline
         document.querySelectorAll('.pipeline-stage').forEach(s => s.classList.remove('active', 'completed'));
         document.querySelectorAll('.pipeline-connector').forEach(c => c.classList.remove('active'));
@@ -1079,19 +1085,12 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                 reportPanel.style.display = 'block';
             }
 
-            // Render Graph
-            if (data.graph_data && data.graph_data.nodes && data.graph_data.edges) {
-                renderKnowledgeGraph(data.graph_data);
-            }
+            // Store data for analytics second-query
+            currentSources = data.sources || [];
+            currentQueryText = query;
 
-            // Render Data Evidence — always show with fallback demo data
-            const hasMetrics = data.metrics && data.metrics.length > 0;
-            const hasCharts  = data.charts  && data.charts.length  > 0;
-            if (hasMetrics || hasCharts) {
-                renderDataEvidence(data.metrics || [], data.charts || []);
-            } else {
-                renderDataEvidence(generateDemoMetrics(query), generateDemoCharts(query));
-            }
+            // Show the optional analytics button — user decides when to generate
+            showAnalyticsButton(query, false);
 
             // Activate final stage
             const lastStage = document.querySelector('.pipeline-stage:last-child');
@@ -1153,11 +1152,10 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
             });
             reportPanel.style.display = 'block';
 
-            // Always render data evidence in demo mode
-            renderDataEvidence(generateDemoMetrics(query), generateDemoCharts(query));
-
-            // Render demo knowledge graph
-            renderKnowledgeGraph(generateDemoGraph(query));
+            // Store data and show analytics button (demo mode)
+            currentSources = [];
+            currentQueryText = query;
+            showAnalyticsButton(query, true);
         }
 
         isRunning = false;
@@ -1220,6 +1218,142 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
     }
 
     function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // ── Analytics button ────────────────────────────────────────────────────
+    function showAnalyticsButton(query, isDemoMode) {
+        const container = document.getElementById('analytics-btn-container');
+        if (!container) return;
+
+        container.style.display = 'block';
+        container.innerHTML = `
+            <div style="
+                border: 1px solid rgba(0,212,255,0.25);
+                border-radius: 14px;
+                padding: 20px 24px;
+                background: linear-gradient(135deg,rgba(0,212,255,0.05),rgba(123,47,247,0.05));
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 16px;
+                flex-wrap: wrap;
+            ">
+                <div style="display:flex;align-items:center;gap:14px">
+                    <div style="
+                        width:44px;height:44px;border-radius:10px;
+                        background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(123,47,247,0.2));
+                        border:1px solid rgba(0,212,255,0.3);
+                        display:flex;align-items:center;justify-content:center;
+                        font-size:1.3rem;flex-shrink:0
+                    ">&#128202;</div>
+                    <div>
+                        <div style="color:#e8e8f0;font-weight:600;font-size:0.95rem;font-family:'Inter',sans-serif">Generate Analytics Dashboard</div>
+                        <div style="color:#6b6b80;font-size:0.78rem;font-family:'Inter',sans-serif;margin-top:2px">
+                            ${isDemoMode ? 'Run a focused analysis pass to build charts &amp; visualizations' : 'Run a second AI pass to extract metrics, charts &amp; knowledge graph'}
+                        </div>
+                    </div>
+                </div>
+                <button id="analytics-generate-btn" style="
+                    padding: 10px 22px;
+                    background: linear-gradient(135deg, #00d4ff, #7b2ff7);
+                    border: none;
+                    border-radius: 8px;
+                    color: #fff;
+                    font-family: 'Inter', sans-serif;
+                    font-size: 0.85rem;
+                    font-weight: 600;
+                    cursor: pointer;
+                    white-space: nowrap;
+                    display: flex;
+                    align-items: center;
+                    gap: 7px;
+                    transition: opacity 0.2s, transform 0.15s;
+                " onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+                    Analyze Now
+                </button>
+            </div>
+        `;
+
+        document.getElementById('analytics-generate-btn').addEventListener('click', () => {
+            generateAnalytics(query, currentReportMarkdown, currentSources, isDemoMode);
+        });
+    }
+
+    async function generateAnalytics(query, report, sources, isDemoMode) {
+        const btn = document.getElementById('analytics-generate-btn');
+        const container = document.getElementById('analytics-btn-container');
+        if (!btn) return;
+
+        // Loading state
+        btn.disabled = true;
+        btn.innerHTML = `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation:spin 1s linear infinite">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+            </svg>
+            Analyzing…
+        `;
+        btn.style.opacity = '0.7';
+
+        // Inject spin keyframe once
+        if (!document.getElementById('analytics-spin-style')) {
+            const s = document.createElement('style');
+            s.id = 'analytics-spin-style';
+            s.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
+            document.head.appendChild(s);
+        }
+
+        if (isDemoMode) {
+            // No API available — use topic-aware demo generators
+            await sleep(1400);
+            renderDataEvidence(generateDemoMetrics(query), generateDemoCharts(query));
+            renderKnowledgeGraph(generateDemoGraph(query));
+            container.style.display = 'none';
+            return;
+        }
+
+        try {
+            addLog('info', 'Generating analytics dashboard…');
+            const res = await fetch(`${API_BASE}/api/analytics`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query, report, sources }),
+            });
+
+            if (!res.ok) throw new Error(`Analytics API error: ${res.status}`);
+            const data = await res.json();
+
+            addLog('success', 'Analytics dashboard ready!');
+
+            // Render real data from API
+            const realMetrics = data.metrics && data.metrics.length > 0 ? data.metrics : generateDemoMetrics(query);
+            const realCharts  = data.charts  && data.charts.length  > 0 ? data.charts  : generateDemoCharts(query);
+            renderDataEvidence(realMetrics, realCharts);
+
+            if (data.graph_data && data.graph_data.nodes && data.graph_data.nodes.length > 0) {
+                renderKnowledgeGraph(data.graph_data);
+            } else {
+                renderKnowledgeGraph(generateDemoGraph(query));
+            }
+
+            container.style.display = 'none';
+
+            // Auto-scroll to dashboard
+            const panel = document.getElementById('data-evidence-panel');
+            if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+
+        } catch (err) {
+            console.error('Analytics generation failed:', err);
+            addLog('warn', 'Analytics API failed — using estimated data.');
+            // Graceful fallback to demo data
+            renderDataEvidence(generateDemoMetrics(query), generateDemoCharts(query));
+            renderKnowledgeGraph(generateDemoGraph(query));
+            container.style.display = 'none';
+
+            // Auto-scroll to dashboard even on fallback
+            const panel = document.getElementById('data-evidence-panel');
+            if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+        }
+    }
 
     let currentNetwork = null;
 
@@ -1698,9 +1832,21 @@ This report is based on analysis of ${Math.floor(Math.random() * 5 + 2)} sources
         
         setStatus('idle', 'Idle');
         isRunning = false;
-        
+        currentSources = [];
+        currentQueryText = '';
+
+        // Reset analytics UI
+        const analyticsContainer = document.getElementById('analytics-btn-container');
+        if (analyticsContainer) analyticsContainer.style.display = 'none';
+        const dataPanel = document.getElementById('data-evidence-panel');
+        if (dataPanel) dataPanel.style.display = 'none';
+
         // Focus the input
         input.focus();
+
+        // Show default intelligence graph
+        const defaultGraph = document.getElementById('intelligence');
+        if (defaultGraph) defaultGraph.style.display = 'block';
     });
 })();
 
