@@ -819,17 +819,36 @@ def _extract_fallback_metrics(query, report):
     """Pull or generate fallback metrics from the report text — pipe-separated sources."""
     q = query.lower()
     import re
-    numbers = re.findall(r'(\d+(?:\.\d+)?(?:\s*(?:%|million|billion|M|B|x|\+))?)', report[:2000])
-    if len(numbers) >= 3:
+    # Match meaningful numbers: currencies ($100), percentages (45%), large magnitudes (1.5M, 2 billion) or multipliers (10x)
+    pattern = r'((?:\$|€|£)\s*\d+(?:\.\d+)?(?:[a-zA-Z]+)?|\d+(?:\.\d+)?\s*(?:%|million|billion|trillion|M|B|K|x|\+)(?!\w))'
+    numbers = re.findall(pattern, report[:3000], re.IGNORECASE)
+    
+    if len(numbers) >= 2:
         stats = []
         seen = set()
         for n in numbers:
-            idx = report[:2000].find(n)
+            idx = report[:3000].find(n)
             if idx >= 0:
-                snippet = report[idx:idx + 80].split('\n')[0].strip()
-                if n not in seen and len(snippet) > 3:
+                # Extract the surrounding sentence or phrase
+                start_idx = max(0, report.rfind('.', 0, idx) + 1)
+                start_idx = max(start_idx, report.rfind('\n', 0, idx) + 1)
+                end_idx = report.find('.', idx)
+                if end_idx == -1:
+                    end_idx = report.find('\n', idx)
+                if end_idx == -1:
+                    end_idx = idx + 100
+                
+                snippet = report[start_idx:end_idx].strip()
+                # Remove citation brackets like [1] or [2][3] to clean up the text
+                snippet = re.sub(r'\[\d+\]', '', snippet).strip()
+                # Remove Markdown formatting characters
+                snippet = re.sub(r'[*#_`]', '', snippet).strip()
+                
+                # Only use snippet if it provides meaningful context
+                if n not in seen and len(snippet) > 15:
                     seen.add(n)
-                    stats.append(f"{n} — {snippet[:60]}")
+                    explanation = snippet[:90].strip() + ('...' if len(snippet) > 90 else '')
+                    stats.append(f"{n} — {explanation}")
             if len(stats) >= 4:
                 break
         if stats:
