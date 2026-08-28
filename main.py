@@ -242,50 +242,17 @@ async def refresh_analytics(req: AnalyticsRequest):
 async def analytics_more(req: AnalyticsRequest):
     """Generate additional charts and graph nodes from data we haven't surfaced yet.
     Returns a new page of charts/metrics so the user can page through without losing earlier ones."""
-    import copy
-    from src.agent.nodes import (
-        _extract_report_data_charts,
-        _extract_fallback_metrics,
-        _generate_enriched_analytics_graph,
-        _extract_topic_charts,
-    )
-    page = req.page or 1
-    chart_offset = page * 2
-    metric_offset = page * 2
-
-    base_charts = _extract_report_data_charts(req.query, req.report)
-    topic_charts = _extract_topic_charts(req.query)
-    merged = (base_charts or []) + (topic_charts or [])
-    new_charts = merged[chart_offset:chart_offset + 2] if len(merged) > chart_offset else []
-
-    extra_metrics = _extract_fallback_metrics(req.query, req.report)
-    clean_extra_metrics = []
-    if extra_metrics:
-        for m in extra_metrics:
-            if "—" in m:
-                val, desc = m.split("—", 1)
-                clean_extra_metrics.append(f"{val.strip()} — {desc.strip()} | ")
-            else:
-                clean_extra_metrics.append(f"{m[:10]} — {m} | ")
-    new_metrics = clean_extra_metrics[metric_offset:metric_offset + 2]
-
-    graph = _generate_enriched_analytics_graph(req.query, req.report, req.sources)
-    if graph and graph.get("nodes"):
-        start = page * 4
-        graph["nodes"] = graph["nodes"][start:start + 4]
-        graph["edges"] = [
-            e for e in graph.get("edges", [])
-            if any(n.get("id") == e.get("source") for n in graph["nodes"])
-            and any(n.get("id") == e.get("target") for n in graph["nodes"])
-        ]
+    from src.agent.nodes import generate_analytics_report
     
-    has_more = (chart_offset + 2) < len(merged) or (metric_offset + 2) < len(clean_extra_metrics)
+    # Use the LLM to dig deep and extract new metrics/charts from the paper
+    result = generate_analytics_report(req.query, req.report, req.sources, is_more=True)
+    
     return AnalyticsResponse(
-        metrics=new_metrics,
-        charts=new_charts,
-        graph_data=graph,
+        metrics=result.get("metrics", []),
+        charts=result.get("charts", []),
+        graph_data=result.get("graph"),
         page=(req.page or 1) + 1,
-        has_more=has_more,
+        has_more=True,
     )
 
 

@@ -519,7 +519,7 @@ def _format_report_as_markdown(report: ResearchReport, state: AgentState) -> str
 # Standalone: Generate Analytics (called by /api/analytics — second query)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def generate_analytics_report(query: str, report: str, sources: List[str]) -> dict:
+def generate_analytics_report(query: str, report: str, sources: List[str], is_more: bool = False) -> dict:
     """
     Second-query analytics generator — called ONLY when the user clicks
     'Generate Analytics Dashboard' in the UI.
@@ -533,7 +533,7 @@ def generate_analytics_report(query: str, report: str, sources: List[str]) -> di
     This is intentionally separate from generate_report_node() to avoid
     spending extra tokens on every research query.
     """
-    logger.info("📊 Generating analytics report (second query)...")
+    logger.info(f"📊 Generating analytics report (is_more={is_more})...")
 
     llm = get_research_llm()
 
@@ -557,10 +557,13 @@ RULES:
 
 NEVER output HTML. Only populate the structured fields."""
 
+    if is_more:
+        system_prompt += "\n\nCRITICAL: Dig DEEP into the text to find obscure or secondary numerical data for NEW charts and metrics. Do NOT return the same obvious top-level metrics or charts you would usually return. Find completely DIFFERENT trends, different entity breakdowns, and different performance stats."
+
     user_prompt = f"""Research Topic: {query}
 
 Completed Research Report:
-{report[:3500]}
+{report[:15000]}
 
 Sources consulted:
 {sources_text}
