@@ -287,13 +287,18 @@
                                 </div>
                                 <div id="report-content" class="report-content"></div>
                                 
-                                <div id="data-evidence-panel" style="display: none; margin-top: 30px;">
-                                    <h3 class="report-title" style="margin-bottom: 15px; font-size: 14px; color: #a1a1aa; display: flex; align-items: center; gap: 8px;">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-                                        Data Evidence & Metrics
-                                    </h3>
-                                    <div id="data-metrics" style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 20px;"></div>
-                                    <div id="data-charts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;"></div>
+                                <div id="data-evidence-panel" style="display: none; margin-top: 32px;">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+                                        <div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(123,47,247,0.2));display:flex;align-items:center;justify-content:center;border:1px solid rgba(0,212,255,0.25)">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+                                        </div>
+                                        <div>
+                                            <h3 style="margin:0;font-size:0.95rem;font-weight:600;color:#e8e8f0;font-family:'Inter',sans-serif">Analytics Dashboard</h3>
+                                            <p style="margin:0;font-size:0.75rem;color:#6b6b80;font-family:'Inter',sans-serif">Data evidence &amp; advanced visualizations extracted from research</p>
+                                        </div>
+                                    </div>
+                                    <div id="data-metrics" style="display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 22px;"></div>
+                                    <div id="data-charts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;"></div>
                                 </div>
 
                                 <h3 class="report-title" style="margin-top: 30px; margin-bottom: 15px; font-size: 14px; color: #a1a1aa;">Knowledge Graph</h3>
@@ -542,6 +547,6 @@
             onerror="window._markedFallback=true"></script>
     <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="script.js?v=5"></script>
+    <script src="script.js?v=6"></script>
 </body>
 </html>

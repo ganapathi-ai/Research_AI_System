@@ -71,8 +71,8 @@ class ResearchReport(BaseModel):
     recommendations: List[str] = Field(description="2-4 actionable recommendations")
     conclusion: str = Field(description="1-2 sentence conclusion in simple English")
     graph: Optional[KnowledgeGraph] = Field(default=None, description="Extracted knowledge graph representing the key entities and their relationships based on the findings.")
-    metrics: List[str] = Field(default=[], description="List of key numerical statistics or high-impact metrics discovered.")
-    charts: List[ChartData] = Field(default=[], description="Extracted numerical data structured for rendering advanced charts and visualizations.")
+    metrics: List[str] = Field(min_length=1, description="List of key numerical statistics or high-impact metrics discovered. You MUST provide at least 1 metric.")
+    charts: List[ChartData] = Field(min_length=1, description="Extracted numerical data structured for rendering advanced charts and visualizations. You MUST provide at least 1 chart.")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
