@@ -172,3 +172,47 @@ def scrape_urls(urls: list) -> str:
             
     return "\n".join(scraped_content)
 
+
+def search_kaggle_datasets(query: str, max_results: int = 3) -> str:
+    """
+    Search Kaggle for datasets matching the query.
+    Returns a formatted string containing dataset titles and descriptions.
+    """
+    if not config.has_kaggle:
+        logger.warning("Kaggle credentials not found — Kaggle search disabled.")
+        return "No Kaggle datasets available (credentials missing)."
+
+    import requests
+    from requests.auth import HTTPBasicAuth
+    import urllib.parse
+
+    encoded_query = urllib.parse.quote(query)
+    url = f"https://www.kaggle.com/api/v1/datasets/list?search={encoded_query}&sortBy=votes&size={max_results}"
+
+    try:
+        res = requests.get(
+            url,
+            auth=HTTPBasicAuth(config.kaggle_username, config.kaggle_key),
+            timeout=10
+        )
+        if res.ok:
+            data = res.json()
+            if not data:
+                return "No matching Kaggle datasets found."
+            
+            results = []
+            for i, d in enumerate(data, 1):
+                title = d.get('title', 'Unknown Title')
+                subtitle = d.get('subtitle', '')
+                url_path = d.get('url', '')
+                results.append(f"[Kaggle Dataset {i}] {title}\nURL: {url_path}\nDescription: {subtitle}")
+                
+            return "\n\n".join(results)
+        else:
+            logger.error(f"Kaggle API error: {res.status_code} - {res.text[:200]}")
+            return "Failed to fetch Kaggle datasets due to API error."
+    except Exception as e:
+        logger.error(f"Kaggle request exception: {e}")
+        return "Failed to fetch Kaggle datasets due to network error."
+
+

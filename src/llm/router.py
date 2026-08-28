@@ -97,31 +97,37 @@ def get_llm(
     Returns:
         A LangChain-compatible chat model ready to invoke.
     """
+    llms = []
+
     # Try Groq first (fastest free option)
-    primary_llm = None
     if config.has_groq:
-        model = GROQ_MODELS[2] if prefer_fast else GROQ_MODELS[0]
-        logger.info(f"Using Groq: {model}")
-        primary_llm = get_groq_llm(model=model, temperature=temperature, max_tokens=max_tokens)
+        if prefer_fast:
+            models = [GROQ_MODELS[2], GROQ_MODELS[0], GROQ_MODELS[1]]
+            logger.info(f"Using Groq (Fast Priority): {models[0]}")
+        else:
+            models = GROQ_MODELS
+            logger.info(f"Using Groq (Quality Priority): {models[0]}")
+            
+        for model in models:
+            llms.append(get_groq_llm(model=model, temperature=temperature, max_tokens=max_tokens))
 
     # Configure OpenRouter as fallback
-    fallback_llm = None
     if config.has_openrouter:
-        model = OPENROUTER_FREE_MODELS[0]
-        logger.info(f"Using OpenRouter: {model}")
-        fallback_llm = get_openrouter_llm(model=model, temperature=temperature, max_tokens=max_tokens)
+        if not llms:
+            logger.info(f"Using OpenRouter: {OPENROUTER_FREE_MODELS[0]}")
+        for model in OPENROUTER_FREE_MODELS:
+            llms.append(get_openrouter_llm(model=model, temperature=temperature, max_tokens=max_tokens))
 
-    if primary_llm and fallback_llm:
-        # LangChain magic: Automatically catch any errors from primary and try fallback!
-        return primary_llm.with_fallbacks([fallback_llm])
-    elif primary_llm:
-        return primary_llm
-    elif fallback_llm:
-        return fallback_llm
+    if not llms:
+        raise ValueError(
+            "No LLM API key configured. Please add GROQ_API_KEY or OPENROUTER_API_KEY to your .env file."
+        )
 
-    raise ValueError(
-        "No LLM API key configured. Please add GROQ_API_KEY or OPENROUTER_API_KEY to your .env file."
-    )
+    primary_llm = llms[0]
+    if len(llms) > 1:
+        # LangChain magic: Automatically catch any errors from primary and try fallbacks!
+        return primary_llm.with_fallbacks(llms[1:])
+    return primary_llm
 
 
 def get_router_llm() -> BaseChatModel:
