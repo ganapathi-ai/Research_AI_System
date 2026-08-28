@@ -1497,7 +1497,10 @@ if (typeof window.marked !== 'undefined' && typeof window.marked.use === 'functi
     };
 
     function buildChartConfig(chartData, index) {
-        const type = chartData.type || 'bar';
+        let type = chartData.type || 'bar';
+        if (type === 'multi_line') type = 'line';
+        if (type === 'grouped_bar' || type === 'stacked_bar') type = 'bar';
+        
         const isCyclic = ['pie','doughnut','polarArea'].includes(type);
         const isRadar  = type === 'radar';
         const isLine   = type === 'line';
