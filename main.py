@@ -74,6 +74,9 @@ class AnalyticsRequest(BaseModel):
     report: str
     sources: List[str] = []
     page: Optional[int] = 1
+    metrics: Optional[List[str]] = None
+    charts: Optional[List[dict]] = None
+    graph_data: Optional[dict] = None
 
 class AnalyticsResponse(BaseModel):
     metrics: List[str]
@@ -246,7 +249,14 @@ async def analytics_more(req: AnalyticsRequest):
     from src.agent.nodes import generate_analytics_report
     
     # Use the LLM to dig deep and extract new metrics/charts from the paper
-    result = generate_analytics_report(req.query, req.report, req.sources, is_more=True)
+    result = generate_analytics_report(
+        req.query, 
+        req.report, 
+        req.sources, 
+        is_more=True,
+        existing_metrics=req.metrics,
+        existing_charts=req.charts
+    )
     
     return AnalyticsResponse(
         metrics=result.get("metrics", []),

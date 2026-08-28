@@ -542,7 +542,7 @@ def _format_report_as_markdown(report: ResearchReport, state: AgentState) -> str
 # Standalone: Generate Analytics (called by /api/analytics — second query)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def generate_analytics_report(query: str, report: str, sources: List[str], is_more: bool = False) -> dict:
+def generate_analytics_report(query: str, report: str, sources: List[str], is_more: bool = False, existing_metrics: List[str] = None, existing_charts: List[dict] = None) -> dict:
     """
     Multi-source analytics generator with advanced charts.
 
@@ -586,10 +586,21 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
     # --- Step 3: Build the LLM prompt ---
     sources_list_str = "\n".join(f"- {s}" for s in sources[:10]) if sources else "No sources provided"
 
+    existing_avoidance = ""
+    if is_more:
+        if existing_charts:
+            chart_titles = [c.get("title", "Unknown") for c in existing_charts if isinstance(c, dict)]
+            if chart_titles:
+                existing_avoidance += "\nCRITICAL: DO NOT GENERATE CHARTS WITH THESE TITLES OR ABOUT THESE EXACT TOPICS:\n- " + "\n- ".join(chart_titles) + "\n"
+        
+        if existing_metrics:
+            existing_avoidance += "\nCRITICAL: DO NOT REPEAT THESE EXACT METRICS:\n- " + "\n- ".join(existing_metrics[:10]) + "\n"
+
     depth_instruction = (
         "Dig DEEP into the evidence. Find obscure, secondary, or multi-year numerical data. "
         "Do NOT return the same obvious top-level metrics you would usually return. "
-        "Find completely DIFFERENT trends, different entity breakdowns, and different performance stats."
+        "Find completely DIFFERENT trends, different entity breakdowns, and different performance stats.\n"
+        f"{existing_avoidance}"
         if is_more else
         "Focus on the most impactful, representative numerical data. "
         "Every chart must compare values across entities or time periods — never a single-bar chart with only 1-2 items."
