@@ -1553,14 +1553,19 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
             ];
             const accentColors = ['#00d4ff','#7b2ff7','#ff2d95','#00ff88','#ffaa00'];
 
-            metrics.forEach((metric, i) => {
+            metrics.forEach((metricStr, i) => {
+                let parts = metricStr.split('|');
+                let metric = parts[0].trim();
+                let sourceUrl = parts.length > 1 ? parts[1].trim() : '';
+
                 // Try to extract a prominent number from the metric text
                 const numMatch = metric.match(/([\d,.]+\s*(?:%|x|k|M|B|ms|s|\+)?)/i);
                 const bigNum   = numMatch ? numMatch[1].trim() : icons[i % icons.length];
-                const restText = numMatch ? metric.replace(numMatch[0], '').trim() : metric;
+                const restText = (numMatch ? metric.replace(numMatch[0], '') : metric).replace(/^[\s—\-]+/, '').trim();
 
                 const div = document.createElement('div');
                 div.style.cssText = [
+                    'position:relative',
                     'flex:1;min-width:160px;max-width:260px',
                     'padding:18px 20px',
                     `background:${gradients[i % gradients.length]}`,
@@ -1572,8 +1577,18 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     'transition:border-color 0.2s,transform 0.2s',
                     'cursor:default'
                 ].join(';');
+                
+                let evidenceUrl = sourceUrl;
+                let isSearchFallback = false;
+                if (!evidenceUrl || evidenceUrl.includes('example.com') || evidenceUrl.toLowerCase() === 'n/a') {
+                    evidenceUrl = `https://www.google.com/search?q=${encodeURIComponent((currentQuery || 'research') + ' ' + (restText || metric) + ' data')}`;
+                    isSearchFallback = true;
+                }
+                const iconHtml = isSearchFallback ? '<i class="fas fa-search"></i>' : '<i class="fas fa-external-link-alt"></i>';
+
                 div.innerHTML = `
-                    <div style="font-size:1.9rem;font-weight:800;color:${accentColors[i % accentColors.length]};letter-spacing:-0.02em;line-height:1;font-family:'Outfit',sans-serif">${bigNum}</div>
+                    <a href="${evidenceUrl}" target="_blank" style="position:absolute; top:12px; right:12px; color:#00d4ff; font-size:0.95rem; text-decoration:none; opacity:0.6; transition:opacity 0.2s" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'" title="${isSearchFallback ? 'Search Evidence' : 'View Source'}">${iconHtml}</a>
+                    <div style="font-size:1.9rem;font-weight:800;color:${accentColors[i % accentColors.length]};letter-spacing:-0.02em;line-height:1;font-family:'Outfit',sans-serif; margin-right:20px">${bigNum}</div>
                     <div style="color:#c4c4d4;font-size:0.82rem;line-height:1.4;font-family:'Inter',sans-serif">${restText || metric}</div>
                     <div style="margin-top:4px;height:2px;border-radius:2px;background:${accentColors[i % accentColors.length]}40"><div style="height:100%;width:${40+Math.random()*55}%;background:${accentColors[i % accentColors.length]};border-radius:2px;transition:width 1s ease"></div></div>
                 `;

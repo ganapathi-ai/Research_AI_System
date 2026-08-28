@@ -543,8 +543,9 @@ def generate_analytics_report(query: str, report: str, sources: List[str]) -> di
 insights and structured chart data from a research report.
 
 RULES:
-1. Extract 3-5 KEY METRICS — each must contain a number/stat and a brief label.
-   Format: 'VALUE — Description'. Example: '87.5% — MMLU accuracy for frontier LLMs (2025)'
+1. Extract 3-5 KEY METRICS. Format each strictly as: 'VALUE — Brief description | source_url'.
+   You MUST extract a real URL from the provided 'Sources consulted' section. DO NOT use example.com.
+   Example: '87.5% — MMLU accuracy for frontier LLMs (2025) | https://actual-source.com/report'
 
 2. Create 2-4 CHARTS from data in the report. For each chart:
    - Extract REAL NUMBERS from the report. NO HALLUCINATION. If you cannot find real numbers, estimate based ONLY on highly reliable knowledge.
@@ -572,10 +573,10 @@ Extract analytics data now."""
 OUTPUT ONLY THIS JSON — no markdown fences, no explanation, no extra text:
 {
   "metrics": [
-    "87.5% — MMLU accuracy for frontier LLMs",
-    "42% — Inference cost reduction YoY",
-    "3.2B — Global AI assistant users",
-    "91% — Average benchmark score for top models"
+    "87.5% — MMLU accuracy for frontier LLMs | https://actual-source.com/report",
+    "42% — Inference cost reduction YoY | https://another-source.com/market",
+    "3.2B — Global AI assistant users | ",
+    "91% — Average benchmark score for top models | "
   ],
   "charts": [
     {
