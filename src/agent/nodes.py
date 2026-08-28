@@ -1540,7 +1540,77 @@ def _generate_topic_analytics(query, report, sources):
 # DOCX Generation Utilities
 # ============================================================
 
-def _build_docx_report(query, report, sources):
+def _add_chart_to_doc(doc, chart_data_dict):
+    try:
+        from docx.chart.data import CategoryChartData
+        from docx.enum.chart import XL_CHART_TYPE
+        from docx.shared import Inches, RGBColor
+    except ImportError:
+        return
+    
+    labels = chart_data_dict.get("labels", [])
+    if not labels:
+        return
+        
+    c_type = chart_data_dict.get("type", "bar")
+    datasets = chart_data_dict.get("datasets", [])
+    if not datasets:
+        return
+        
+    # Python-docx pie/doughnut only support 1 series
+    if c_type in ("pie", "doughnut"):
+        datasets = datasets[:1]
+        
+    chart_data = CategoryChartData()
+    chart_data.categories = labels
+    
+    for ds in datasets:
+        label = ds.get("label", "Series")
+        data = ds.get("data", [])
+        if len(data) > len(labels):
+            data = data[:len(labels)]
+        elif len(data) < len(labels):
+            data = data + [0] * (len(labels) - len(data))
+        chart_data.add_series(label, tuple(data))
+        
+    chart_type_map = {
+        "bar": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "line": XL_CHART_TYPE.LINE,
+        "pie": XL_CHART_TYPE.PIE,
+        "doughnut": XL_CHART_TYPE.DOUGHNUT,
+        "radar": XL_CHART_TYPE.RADAR,
+        "grouped_bar": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "stacked_bar": XL_CHART_TYPE.COLUMN_STACKED,
+        "multi_line": XL_CHART_TYPE.LINE,
+        "polarArea": XL_CHART_TYPE.RADAR,
+    }
+    
+    xl_type = chart_type_map.get(c_type, XL_CHART_TYPE.COLUMN_CLUSTERED)
+    
+    try:
+        chart = doc.add_chart(xl_type, chart_data, Inches(6), Inches(3.5)).chart
+        chart.has_legend = True
+        
+        # Apply colors if possible
+        for i, ds in enumerate(datasets):
+            if i < len(chart.series):
+                series = chart.series[i]
+                color_str = ds.get("backgroundColor") or ds.get("borderColor")
+                if color_str and isinstance(color_str, str) and color_str.startswith("#"):
+                    color_str = color_str.lstrip("#")
+                    if len(color_str) >= 6:
+                        color_str = color_str[:6]
+                        r, g, b = tuple(int(color_str[i:i+2], 16) for i in (0, 2, 4))
+                        try:
+                            series.format.fill.solid()
+                            series.format.fill.fore_color.rgb = RGBColor(r, g, b)
+                        except Exception:
+                            pass
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"Could not add chart to docx: {e}")
+
+def _build_docx_report(query, report, sources, doc=None):
     """Build a DOCX document for the research report with citations."""
     try:
         from docx import Document
@@ -1548,10 +1618,11 @@ def _build_docx_report(query, report, sources):
         from docx.enum.text import WD_ALIGN_PARAGRAPH
     except ImportError:
         return None
-    doc = Document()
-    doc.add_heading(f"Research Report: {query}", level=0)
-    doc.add_paragraph(f"Generated: {datetime.now().strftime('%B %d, %Y')}")
-    doc.add_paragraph("")
+    if doc is None:
+        doc = Document()
+        doc.add_heading(f"Research Report: {query}", level=0)
+        doc.add_paragraph(f"Generated: {datetime.now().strftime('%B %d, %Y')}")
+        doc.add_paragraph("")
 
     # Add report body
     for block in report.split("\n\n"):
@@ -1586,7 +1657,7 @@ def _build_docx_report(query, report, sources):
     return doc
 
 
-def _build_docx_analytics(query, metrics, charts):
+def _build_docx_analytics(query, metrics, charts, doc=None):
     """Build a DOCX document for analytics data with chart descriptions and sources."""
     try:
         from docx import Document
@@ -1594,10 +1665,11 @@ def _build_docx_analytics(query, metrics, charts):
         from docx.enum.text import WD_ALIGN_PARAGRAPH
     except ImportError:
         return None
-    doc = Document()
-    doc.add_heading(f"Analytics Dashboard: {query}", level=0)
-    doc.add_paragraph(f"Generated: {datetime.now().strftime('%B %d, %Y')}")
-    doc.add_paragraph("")
+    if doc is None:
+        doc = Document()
+        doc.add_heading(f"Analytics Dashboard: {query}", level=0)
+        doc.add_paragraph(f"Generated: {datetime.now().strftime('%B %d, %Y')}")
+        doc.add_paragraph("")
 
     doc.add_heading("Key Metrics", level=1)
     for m in metrics:
@@ -1609,24 +1681,25 @@ def _build_docx_analytics(query, metrics, charts):
         doc.add_heading(chart.get("title", "Chart"), level=2)
         chart_type = chart.get("type", "chart").capitalize()
         source_url = chart.get("source_url", "")
-        labels = chart.get("labels", [])
-        data = chart.get("data", [])
+        
+        # Add actual chart visualization
+        _add_chart_to_doc(doc, chart)
+        
         doc.add_paragraph(f"Chart Type: {chart_type}")
         if source_url:
             p = doc.add_paragraph("Source Evidence: ")
             p.add_run(source_url).underline = True
-        if labels:
-            doc.add_paragraph(f"Labels: {', '.join(str(l) for l in labels)}")
-        if data:
-            doc.add_paragraph(f"Data: {', '.join(str(d) for d in data)}")
+            
+        doc.add_paragraph(chart.get("description", ""))
         doc.add_paragraph("")
+        
     doc.add_heading("Data Notes", level=1)
     doc.add_paragraph("Charts and metrics are generated based on the research query and extracted data. "
-                       "For reproducibility, raw data values are listed above each chart section.")
+                       "For reproducibility, raw data values are used to generate native MS Word charts above.")
     return doc
 
 
-def _build_docx_graph(query, graph_data):
+def _build_docx_graph(query, graph_data, doc=None):
     """Build a DOCX document describing the knowledge graph with nodes, edges, and citations."""
     try:
         from docx import Document
@@ -1634,10 +1707,11 @@ def _build_docx_graph(query, graph_data):
         from docx.enum.text import WD_ALIGN_PARAGRAPH
     except ImportError:
         return None
-    doc = Document()
-    doc.add_heading(f"Knowledge Graph: {query}", level=0)
-    doc.add_paragraph(f"Generated: {datetime.now().strftime('%B %d, %Y')}")
-    doc.add_paragraph("")
+    if doc is None:
+        doc = Document()
+        doc.add_heading(f"Knowledge Graph: {query}", level=0)
+        doc.add_paragraph(f"Generated: {datetime.now().strftime('%B %d, %Y')}")
+        doc.add_paragraph("")
 
     if not graph_data or not graph_data.get("nodes"):
         doc.add_paragraph("No graph data available for this query.")
@@ -1681,21 +1755,16 @@ def build_combined_docx(query, report, metrics, charts, graph_data, sources):
     doc.add_heading("Table of Contents", level=1)
     doc.add_paragraph("1. Research Report\n2. Analytics Dashboard\n3. Knowledge Graph\n4. Sources & References")
     doc.add_page_break()
+    
     doc.add_heading("1. Research Report", level=1)
-    subdoc = _build_docx_report(query, report, sources)
-    if subdoc:
-        for element in subdoc.element.body:
-            imported = doc.element.body.append(element)
+    _build_docx_report(query, report, sources, doc=doc)
     doc.add_page_break()
+    
     doc.add_heading("2. Analytics Dashboard", level=1)
-    subdoc2 = _build_docx_analytics(query, metrics or [], charts or [])
-    if subdoc2:
-        for element in subdoc2.element.body:
-            doc.element.body.append(element)
+    _build_docx_analytics(query, metrics or [], charts or [], doc=doc)
     doc.add_page_break()
+    
     doc.add_heading("3. Knowledge Graph", level=1)
-    subdoc3 = _build_docx_graph(query, graph_data or {})
-    if subdoc3:
-        for element in subdoc3.element.body:
-            doc.element.body.append(element)
+    _build_docx_graph(query, graph_data or {}, doc=doc)
+    
     return doc
