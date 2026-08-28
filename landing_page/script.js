@@ -1487,25 +1487,59 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
     };
 
     function buildChartConfig(chartData, index) {
-        const isCyclic = ['pie','doughnut','polarArea'].includes(chartData.type);
-        const isRadar  = chartData.type === 'radar';
-        const isLine   = chartData.type === 'line';
-        const colors   = chartData.data.map((_, i) => PALETTE.bg[i % PALETTE.bg.length]);
-        const borders  = chartData.data.map((_, i) => PALETTE.border[i % PALETTE.border.length]);
+        const type = chartData.type || 'bar';
+        const isCyclic = ['pie','doughnut','polarArea'].includes(type);
+        const isRadar  = type === 'radar';
+        const isLine   = type === 'line';
+        const isBar    = type === 'bar';
+        const colors   = (chartData.labels || []).map((_, i) => PALETTE.bg[i % PALETTE.bg.length]);
+        const borders  = (chartData.labels || []).map((_, i) => PALETTE.border[i % PALETTE.border.length]);
 
-        const dataset = {
-            label: chartData.title,
-            data: chartData.data,
-            backgroundColor: isCyclic || isRadar ? colors : (isLine ? 'rgba(0,212,255,0.12)' : colors),
-            borderColor: isCyclic ? borders : (isLine ? '#00d4ff' : borders),
-            borderWidth: isLine ? 2 : 1.5,
-            pointBackgroundColor: isLine ? '#00d4ff' : undefined,
-            pointRadius: isLine ? 4 : undefined,
-            pointHoverRadius: isLine ? 6 : undefined,
-            fill: isLine ? true : undefined,
-            tension: isLine ? 0.4 : undefined,
-        };
+        // Support both legacy single-dataset (chartData.data / chartData.datasets absent)
+        // and new multi-series format (chartData.datasets array).
+        let datasets;
+        if (chartData.datasets && Array.isArray(chartData.datasets) && chartData.datasets.length > 0) {
+            datasets = chartData.datasets.map(ds => {
+                const base = {
+                    label: ds.label || 'Series',
+                    data: Array.isArray(ds.data) ? ds.data : [],
+                };
+                if (isCyclic || isRadar) {
+                    base.backgroundColor = ds.backgroundColor || colors;
+                    base.borderColor = ds.borderColor || borders;
+                } else if (isLine) {
+                    base.borderColor = ds.borderColor || '#00d4ff';
+                    base.backgroundColor = ds.backgroundColor || 'rgba(0,212,255,0.12)';
+                    base.pointBackgroundColor = '#00d4ff';
+                    base.pointRadius = 4;
+                    base.pointHoverRadius = 6;
+                    base.fill = ds.fill !== undefined ? ds.fill : false;
+                    base.tension = 0.4;
+                } else {
+                    base.backgroundColor = ds.backgroundColor || colors;
+                    base.borderColor = ds.borderColor || borders;
+                    base.borderWidth = ds.borderWidth || 1.5;
+                }
+                if (ds.yAxisID) base.yAxisID = ds.yAxisID;
+                return base;
+            });
+        } else {
+            const fallbackData = Array.isArray(chartData.data) ? chartData.data : [];
+            datasets = [{
+                label: chartData.title,
+                data: fallbackData,
+                backgroundColor: isCyclic || isRadar ? colors : (isLine ? 'rgba(0,212,255,0.12)' : colors),
+                borderColor: isCyclic ? borders : (isLine ? '#00d4ff' : borders),
+                borderWidth: isLine ? 2 : 1.5,
+                pointBackgroundColor: isLine ? '#00d4ff' : undefined,
+                pointRadius: isLine ? 4 : undefined,
+                pointHoverRadius: isLine ? 6 : undefined,
+                fill: isLine ? true : undefined,
+                tension: isLine ? 0.4 : undefined,
+            }];
+        }
 
+        const hasMultipleSeries = datasets.length > 1;
         const scalesCfg = isCyclic ? {} : (isRadar ? {
             r: {
                 angleLines: { color: 'rgba(255,255,255,0.07)' },
@@ -1513,16 +1547,40 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                 pointLabels: { color: '#a1a1aa', font: { size: 10, family: 'Inter' } },
                 ticks: { color: '#555', backdropColor: 'transparent', font: { size: 9 } }
             }
-        } : CHART_DEFAULTS.scales);
+        } : (isBar && hasMultipleSeries ? {
+            x: { ...CHART_DEFAULTS.scales.x, stacked: false },
+            y: { ...CHART_DEFAULTS.scales.y, stacked: false }
+        } : CHART_DEFAULTS.scales));
 
         return {
-            type: chartData.type || 'bar',
-            data: { labels: chartData.labels, datasets: [dataset] },
+            type: type,
+            data: { labels: chartData.labels, datasets },
             options: {
                 ...CHART_DEFAULTS,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
                     ...CHART_DEFAULTS.plugins,
-                    legend: { ...CHART_DEFAULTS.plugins.legend, display: isCyclic || isRadar }
+                    legend: {
+                        ...CHART_DEFAULTS.plugins.legend,
+                        display: isCyclic || isRadar || hasMultipleSeries,
+                        labels: {
+                            ...CHART_DEFAULTS.plugins.legend.labels,
+                            usePointStyle: true,
+                            pointStyleWidth: 8,
+                            padding: 16,
+                        }
+                    },
+                    tooltip: {
+                        ...CHART_DEFAULTS.plugins.tooltip,
+                        callbacks: {
+                            title: (items) => {
+                                if (!items || !items.length) return '';
+                                const labels = items[0].chart.data.labels || [];
+                                const idx = items[0].dataIndex;
+                                return labels[idx] !== undefined ? `Label: ${labels[idx]}` : '';
+                            }
+                        }
+                    }
                 },
                 scales: scalesCfg
             }
@@ -1556,7 +1614,7 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
             metrics.forEach((metricStr, i) => {
                 let parts = metricStr.split('|');
                 let metric = parts[0].trim();
-                let sourceUrl = parts.length > 1 ? parts[1].trim() : '';
+                let sourceUrls = parts.slice(1).map(s => s.trim()).filter(Boolean);
 
                 // Try to extract a prominent number from the metric text
                 const numMatch = metric.match(/([\d,.]+\s*(?:%|x|k|M|B|ms|s|\+)?)/i);
@@ -1578,13 +1636,7 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     'cursor:default'
                 ].join(';');
                 
-                let evidenceUrl = sourceUrl;
-                let isSearchFallback = false;
-                if (!evidenceUrl || evidenceUrl.includes('example.com') || evidenceUrl.toLowerCase() === 'n/a') {
-                    evidenceUrl = `https://www.google.com/search?q=${encodeURIComponent((currentQuery || 'research') + ' ' + (restText || metric) + ' data')}`;
-                    isSearchFallback = true;
-                }
-                const iconHtml = isSearchFallback ? '<i class="fas fa-search" style="margin-right:4px;"></i>Search Evidence' : '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
+                const iconHtml = '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
 
                 div.innerHTML = `
                     <div style="font-size:1.9rem;font-weight:800;color:${accentColors[i % accentColors.length]};letter-spacing:-0.02em;line-height:1;font-family:'Outfit',sans-serif; margin-right:20px">${bigNum}</div>
@@ -1647,23 +1699,25 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     wrapper.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:8px' }));
                 }
 
-                let evidenceUrl = chartData.source_url;
-                let isSearchFallback = false;
-                if (!evidenceUrl || evidenceUrl.includes('example.com') || evidenceUrl.toLowerCase() === 'n/a') {
-                    evidenceUrl = `https://www.google.com/search?q=${encodeURIComponent((currentQuery || 'research') + ' ' + chartData.title + ' data statistics')}`;
-                    isSearchFallback = true;
+                const chartSources = (chartData.source_urls && Array.isArray(chartData.source_urls) && chartData.source_urls.length > 0)
+                    ? chartData.source_urls
+                    : (chartData.source_url ? [chartData.source_url] : []);
+                if (chartSources.length > 0) {
+                    const srcWrap = document.createElement('div');
+                    srcWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;margin-bottom:8px';
+                    chartSources.forEach(url => {
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.target = '_blank';
+                        a.rel = 'noopener';
+                        a.style.cssText = 'font-size:0.68rem;color:#00d4ff;text-decoration:none;opacity:0.85;padding:3px 10px;border:1px solid rgba(0,212,255,0.2);border-radius:12px;font-family:Inter,sans-serif;transition:all 0.2s';
+                        a.textContent = url.replace(/https?:\/\//, '').substring(0, 42) + (url.length > 42 ? '...' : '');
+                        a.onmouseover = () => a.style.background = 'rgba(0,212,255,0.15)';
+                        a.onmouseout = () => a.style.background = 'transparent';
+                        srcWrap.appendChild(a);
+                    });
+                    wrapper.appendChild(srcWrap);
                 }
-
-                const srcLink = document.createElement('a');
-                srcLink.href = evidenceUrl;
-                srcLink.target = '_blank';
-                srcLink.style.cssText = 'display:inline-block;color:#00d4ff;font-size:0.75rem;margin-bottom:14px;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;';
-                srcLink.innerHTML = isSearchFallback 
-                    ? '<i class="fas fa-search" style="margin-right:4px;"></i>Search Evidence'
-                    : '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
-                srcLink.onmouseover = () => srcLink.style.background = 'rgba(0,212,255,0.2)';
-                srcLink.onmouseout = () => srcLink.style.background = 'rgba(0,212,255,0.1)';
-                wrapper.appendChild(srcLink);
 
                 const canvasWrap = document.createElement('div');
                 canvasWrap.style.cssText = 'position:relative;max-height:240px';

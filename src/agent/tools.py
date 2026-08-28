@@ -7,7 +7,7 @@ the LLM what it does and when to use it.
 """
 
 import logging
-from typing import Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING, List, Dict
 from langchain_community.tools.tavily_search import TavilySearchResults
 from langchain_core.tools import tool
 
@@ -121,56 +121,90 @@ def format_web_results(raw_results: list) -> str:
 
     return "\n---\n".join(formatted)
 
-def scrape_urls(urls: list) -> str:
-    """Scrape the full text of the given URLs."""
-    import requests
-    from bs4 import BeautifulSoup
-    
+def scrape_urls(urls: list, max_chars_per_url: int = 3000) -> str:
+    """Scrape the full text of the given URLs, returning concatenated content."""
     scraped_content = []
-    
-    for url in urls[:2]: # Only top 2 to save time and token context
+
+    for url in urls[:8]:  # Top 8 URLs for rich multi-source context
         text = ""
         # 1. Try Firecrawl first if configured
         if config.has_firecrawl:
             try:
+                import requests as _req
                 headers = {
                     "Authorization": f"Bearer {config.firecrawl_api_key}",
                     "Content-Type": "application/json"
                 }
                 payload = {"url": url, "formats": ["markdown"]}
-                # Firecrawl is slow, so give it 15 seconds
-                res = requests.post("https://api.firecrawl.dev/v1/scrape", headers=headers, json=payload, timeout=15)
+                res = _req.post("https://api.firecrawl.dev/v1/scrape", headers=headers, json=payload, timeout=20)
                 if res.status_code == 200:
                     data = res.json()
                     if data.get("success") and "markdown" in data.get("data", {}):
-                        text = data["data"]["markdown"]
-                        # Truncate aggressively to avoid massive context limits (Groq has 8000 TPM limit)
-                        text = text[:800] 
+                        text = data["data"]["markdown"][:max_chars_per_url]
                         scraped_content.append(f"--- Full Text from {url} (via Firecrawl) ---\n{text}\n")
-                        continue # Skip fallback
+                        continue
             except Exception as e:
                 logger.warning(f"Firecrawl failed for {url}: {e}, falling back to BeautifulSoup.")
 
-        # 2. Fallback to BeautifulSoup if Firecrawl failed or is not configured
+        # 2. Fallback to BeautifulSoup
         try:
-            res = requests.get(url, timeout=5)
+            import requests as _req
+            from bs4 import BeautifulSoup
+            res = _req.get(url, timeout=10)
             if res.status_code == 200:
                 soup = BeautifulSoup(res.content, "html.parser")
-                # Remove scripts and styles
                 for script in soup(["script", "style"]):
                     script.extract()
                 text = soup.get_text(separator=' ')
-                # Clean up whitespace
                 lines = (line.strip() for line in text.splitlines())
                 chunks = (phrase.strip() for line in lines for phrase in line.split("  "))
                 text = ' '.join(chunk for chunk in chunks if chunk)
-                # Truncate aggressively to avoid massive context limits (Groq has 8000 TPM limit)
-                text = text[:800] 
+                text = text[:max_chars_per_url]
                 scraped_content.append(f"--- Full Text from {url} ---\n{text}\n")
         except Exception:
             pass
-            
+
     return "\n".join(scraped_content)
+
+
+def extract_numeric_evidence(text: str, max_items: int = 40) -> List[dict]:
+    """
+    Scan text for quantitative data points.
+    Returns a list of {value, unit, context, source_fragment} dicts.
+    """
+    import re
+
+    evidence = []
+    # Patterns: numbers with % / billions / millions / B / M / x / +
+    number_pattern = re.compile(
+        r'(?P<value>\d+(?:\.\d+)?)\s*'
+        r'(?P<unit>(?:%|percent|million|billion|trillion|M|B|T|bn|x|\+|bpm|Hz|GHz|MW|GW|kW|km|mi|kg|tons|°C|F|ms|seconds|minutes|hours|days|weeks|months|years|students|users|cases|people|homes|companies|countries|devices|vehicles|units|dollars|\$)?)',
+        re.IGNORECASE
+    )
+
+    for m in number_pattern.finditer(text):
+        val = float(m.group("value"))
+        unit = (m.group("unit") or "").strip()
+        start = max(0, m.start() - 120)
+        end = min(len(text), m.end() + 80)
+        context = text[start:end].replace('\n', ' ').strip()
+        # deduplicate by value+unit within a 20-char window
+        key = f"{val}{unit}"
+        if not any(abs(e["value"] - val) < 0.01 and e["unit"] == unit for e in evidence):
+            evidence.append({
+                "value": val,
+                "unit": unit,
+                "context": context,
+            })
+        if len(evidence) >= max_items:
+            break
+
+    return evidence
+
+
+def scrape_urls_legacy(urls: list) -> str:
+    """Legacy wrapper kept for backwards compatibility."""
+    return scrape_urls(urls, max_chars_per_url=800)
 
 
 def search_kaggle_datasets(query: str, max_results: int = 3) -> str:
