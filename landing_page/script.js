@@ -1628,18 +1628,23 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     wrapper.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:8px' }));
                 }
 
-                if (chartData.source_url) {
-                    const srcLink = document.createElement('a');
-                    srcLink.href = chartData.source_url;
-                    srcLink.target = '_blank';
-                    srcLink.style.cssText = 'display:inline-block;color:#00d4ff;font-size:0.75rem;margin-bottom:14px;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;';
-                    srcLink.innerHTML = '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
-                    srcLink.onmouseover = () => srcLink.style.background = 'rgba(0,212,255,0.2)';
-                    srcLink.onmouseout = () => srcLink.style.background = 'rgba(0,212,255,0.1)';
-                    wrapper.appendChild(srcLink);
-                } else {
-                    wrapper.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:14px' }));
+                let evidenceUrl = chartData.source_url;
+                let isSearchFallback = false;
+                if (!evidenceUrl || evidenceUrl.includes('example.com') || evidenceUrl.toLowerCase() === 'n/a') {
+                    evidenceUrl = `https://www.google.com/search?q=${encodeURIComponent((currentQuery || 'research') + ' ' + chartData.title + ' data statistics')}`;
+                    isSearchFallback = true;
                 }
+
+                const srcLink = document.createElement('a');
+                srcLink.href = evidenceUrl;
+                srcLink.target = '_blank';
+                srcLink.style.cssText = 'display:inline-block;color:#00d4ff;font-size:0.75rem;margin-bottom:14px;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;';
+                srcLink.innerHTML = isSearchFallback 
+                    ? '<i class="fas fa-search" style="margin-right:4px;"></i>Search Evidence'
+                    : '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
+                srcLink.onmouseover = () => srcLink.style.background = 'rgba(0,212,255,0.2)';
+                srcLink.onmouseout = () => srcLink.style.background = 'rgba(0,212,255,0.1)';
+                wrapper.appendChild(srcLink);
 
                 const canvasWrap = document.createElement('div');
                 canvasWrap.style.cssText = 'position:relative;max-height:240px';

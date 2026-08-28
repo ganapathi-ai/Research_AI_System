@@ -550,7 +550,7 @@ RULES:
    - Extract REAL NUMBERS from the report. NO HALLUCINATION. If you cannot find real numbers, estimate based ONLY on highly reliable knowledge.
    - labels and data arrays MUST have the SAME length.
    - Mix chart types: include at least one line (trend) and one bar/doughnut.
-   - You MUST include a `source_url` string for each chart, choosing the most appropriate URL from the provided sources.
+   - You MUST include a `source_url` string for each chart. DO NOT use example.com or dummy URLs. You MUST extract a real URL from the provided 'Sources consulted' section. If you absolutely cannot find one, leave it empty ("").
 
 3. Build a KNOWLEDGE GRAPH with 5-8 nodes (key entities) and 5-8 edges (relationships).
 
@@ -584,7 +584,7 @@ OUTPUT ONLY THIS JSON — no markdown fences, no explanation, no extra text:
       "labels": ["2020", "2021", "2022", "2023", "2024"],
       "data": [28, 41, 63, 79, 91],
       "description": "Benchmark scores improving year over year",
-      "source_url": "https://example.com/data1"
+      "source_url": "https://actual-source-url-from-list.com/report"
     },
     {
       "title": "Market Distribution",
@@ -592,7 +592,7 @@ OUTPUT ONLY THIS JSON — no markdown fences, no explanation, no extra text:
       "labels": ["USA", "EU", "China", "Others"],
       "data": [35, 25, 30, 10],
       "description": "Regional market share breakdown",
-      "source_url": "https://example.com/data2"
+      "source_url": "https://another-real-source.com/market"
     },
     {
       "title": "Performance Benchmark",
@@ -600,7 +600,7 @@ OUTPUT ONLY THIS JSON — no markdown fences, no explanation, no extra text:
       "labels": ["A", "B", "C", "D", "E"],
       "data": [88, 75, 92, 67, 81],
       "description": "Comparative performance across categories",
-      "source_url": "https://example.com/data3"
+      "source_url": ""
     }
   ],
   "graph": {
