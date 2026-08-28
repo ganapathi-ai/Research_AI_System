@@ -1584,13 +1584,17 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     evidenceUrl = `https://www.google.com/search?q=${encodeURIComponent((currentQuery || 'research') + ' ' + (restText || metric) + ' data')}`;
                     isSearchFallback = true;
                 }
-                const iconHtml = isSearchFallback ? '<i class="fas fa-search"></i>' : '<i class="fas fa-external-link-alt"></i>';
+                const iconHtml = isSearchFallback ? '<i class="fas fa-search" style="margin-right:4px;"></i>Search Evidence' : '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
 
                 div.innerHTML = `
-                    <a href="${evidenceUrl}" target="_blank" style="position:absolute; top:12px; right:12px; color:#00d4ff; font-size:0.95rem; text-decoration:none; opacity:0.6; transition:opacity 0.2s" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'" title="${isSearchFallback ? 'Search Evidence' : 'View Source'}">${iconHtml}</a>
                     <div style="font-size:1.9rem;font-weight:800;color:${accentColors[i % accentColors.length]};letter-spacing:-0.02em;line-height:1;font-family:'Outfit',sans-serif; margin-right:20px">${bigNum}</div>
                     <div style="color:#c4c4d4;font-size:0.82rem;line-height:1.4;font-family:'Inter',sans-serif">${restText || metric}</div>
-                    <div style="margin-top:4px;height:2px;border-radius:2px;background:${accentColors[i % accentColors.length]}40"><div style="height:100%;width:${40+Math.random()*55}%;background:${accentColors[i % accentColors.length]};border-radius:2px;transition:width 1s ease"></div></div>
+                    <div style="margin-top:4px;height:2px;border-radius:2px;background:${accentColors[i % accentColors.length]}40;margin-bottom:6px;"><div style="height:100%;width:${40+Math.random()*55}%;background:${accentColors[i % accentColors.length]};border-radius:2px;transition:width 1s ease"></div></div>
+                    <div style="margin-top:auto;padding-top:4px;">
+                        <a href="${evidenceUrl}" target="_blank" style="display:inline-block;color:#00d4ff;font-size:0.7rem;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;" onmouseover="this.style.background='rgba(0,212,255,0.2)'" onmouseout="this.style.background='rgba(0,212,255,0.1)'">
+                            ${iconHtml}
+                        </a>
+                    </div>
                 `;
                 div.addEventListener('mouseenter', () => { div.style.transform = 'translateY(-3px)'; div.style.borderColor = accentColors[i % accentColors.length] + '88'; });
                 div.addEventListener('mouseleave', () => { div.style.transform = ''; div.style.borderColor = accentColors[i % accentColors.length] + '33'; });
