@@ -73,6 +73,7 @@ class AnalyticsRequest(BaseModel):
     query: str
     report: str
     sources: List[str] = []
+    page: Optional[int] = 1
 
 class AnalyticsResponse(BaseModel):
     metrics: List[str]
