@@ -1643,7 +1643,8 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     <div style="color:#c4c4d4;font-size:0.82rem;line-height:1.4;font-family:'Inter',sans-serif">${restText || metric}</div>
                     <div style="margin-top:4px;height:2px;border-radius:2px;background:${accentColors[i % accentColors.length]}40;margin-bottom:6px;"><div style="height:100%;width:${40+Math.random()*55}%;background:${accentColors[i % accentColors.length]};border-radius:2px;transition:width 1s ease"></div></div>
                     <div style="margin-top:auto;padding-top:4px;">
-                        <a href="${evidenceUrl}" target="_blank" style="display:inline-block;color:#00d4ff;font-size:0.7rem;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;" onmouseover="this.style.background='rgba(0,212,255,0.2)'" onmouseout="this.style.background='rgba(0,212,255,0.1)'">
+                        <a href="${sourceUrls[0] || '#'}" target="_blank" style="display:inline-block;color:#00d4ff;font-size:0.7rem;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;" onmouseover="this.style.background='rgba(0,212,255,0.2)'" onmouseout="this.style.background='rgba(0,212,255,0.1)'"
+                            ${!sourceUrls.length ? 'onclick="return false;"' : ''}>
                             ${iconHtml}
                         </a>
                     </div>

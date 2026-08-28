@@ -804,7 +804,7 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
     if not metrics:
         metrics = _extract_fallback_metrics(query, report)
     if not charts:
-        charts = _extract_advanced_topic_charts(query) or _extract_report_data_charts(query, report)
+        charts = _extract_advanced_topic_charts(query, sources) or _extract_report_data_charts(query, report)
     if not graph_raw or not (graph_raw.get("nodes") or []):
         graph_raw = _generate_topic_graph(query)
 
@@ -940,7 +940,7 @@ def _extract_report_data_charts(query, report):
     return charts
 
 
-def _extract_advanced_topic_charts(query):
+def _extract_advanced_topic_charts(query, sources=None):
     """Generate 4-6 advanced topic-aware charts with multi-series data, >= 5 labels each."""
     q = query.lower()
     year = lambda offset: str(2020 + offset)
