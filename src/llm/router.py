@@ -29,16 +29,16 @@ BROWSER_HEADERS = {
 
 # Available Groq models (in order of preference)
 GROQ_MODELS = [
-    "llama-3.3-70b-versatile",        # Best quality Groq model
-    "llama-3.1-70b-versatile",        # Fallback quality model
-    "llama-3.1-8b-instant",           # Fastest Groq model
+    "openai/gpt-oss-120b",            # Best quality Groq model
+    "openai/gpt-oss-20b",             # Fallback quality model
+    "qwen/qwen3.6-27b",               # Fastest Groq model
 ]
 
 # Available OpenRouter free models (in order of preference)
 OPENROUTER_FREE_MODELS = [
-    "meta-llama/llama-3.1-8b-instruct:free",
-    "microsoft/phi-3-mini-128k-instruct:free",
-    "google/gemma-2-9b-it:free",
+    "nvidia/nemotron-3-super-120b-a12b:free",
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
 ]
 
 
