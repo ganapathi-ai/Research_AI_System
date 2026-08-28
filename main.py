@@ -1,8 +1,10 @@
 import os
 import uuid
 import logging
+from datetime import datetime
 from typing import List, Optional
 import tempfile
+from io import BytesIO
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -76,6 +78,8 @@ class AnalyticsResponse(BaseModel):
     metrics: List[str]
     charts: List[dict]
     graph_data: Optional[dict] = None
+    page: int = 1
+    has_more: bool = False
 
 class ExportRequest(BaseModel):
     markdown_content: str
@@ -140,6 +144,136 @@ async def analytics_endpoint(req: AnalyticsRequest):
     except Exception as e:
         logger.error(f"Analytics generation failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# DOCX Download Endpoints
+# ============================================================
+
+class DownloadRequest(BaseModel):
+    query: str
+    report: str
+    metrics: Optional[List[str]] = []
+    charts: Optional[List[dict]] = []
+    graph_data: Optional[dict] = None
+    sources: Optional[List] = []
+
+
+def _send_docx(doc, filename: str):
+    if doc is None:
+        raise HTTPException(status_code=500, detail="python-docx is not installed.")
+    buf = BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/download/report")
+async def download_report(req: DownloadRequest):
+    """Download the research report as a Word document with sources/citations."""
+    from src.agent.nodes import _build_docx_report
+    doc = _build_docx_report(req.query, req.report, req.sources)
+    if doc is None:
+        raise HTTPException(status_code=500, detail="python-docx is not installed.")
+    fname = f"research_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    return _send_docx(doc, fname)
+
+
+@app.post("/api/download/analytics")
+async def download_analytics(req: DownloadRequest):
+    """Download the analytics dashboard as a Word document."""
+    from src.agent.nodes import _build_docx_analytics
+    doc = _build_docx_analytics(req.query, req.metrics or [], req.charts or [])
+    if doc is None:
+        raise HTTPException(status_code=500, detail="python-docx is not installed.")
+    fname = f"analytics_dashboard_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    return _send_docx(doc, fname)
+
+
+@app.post("/api/download/graph")
+async def download_graph(req: DownloadRequest):
+    """Download the knowledge graph as a Word document."""
+    from src.agent.nodes import _build_docx_graph
+    doc = _build_docx_graph(req.query, req.graph_data or {})
+    if doc is None:
+        raise HTTPException(status_code=500, detail="python-docx is not installed.")
+    fname = f"knowledge_graph_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    return _send_docx(doc, fname)
+
+
+@app.post("/api/download/combined")
+async def download_combined(req: DownloadRequest):
+    """Download a single combined Word document with everything: report + analytics + knowledge graph + citations."""
+    from src.agent.nodes import build_combined_docx
+    doc = build_combined_docx(
+        query=req.query,
+        report=req.report,
+        metrics=req.metrics or [],
+        charts=req.charts or [],
+        graph_data=req.graph_data or {},
+        sources=req.sources or [],
+    )
+    if doc is None:
+        raise HTTPException(status_code=500, detail="python-docx is not installed.")
+    fname = f"complete_research_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    return _send_docx(doc, fname)
+
+
+@app.post("/api/analytics/refresh")
+async def refresh_analytics(req: AnalyticsRequest):
+    """Re-generate analytics with a different lens (more charts / different cut of the data).
+    Caller can supply a 'focus' parameter to drive which metrics are emphasised."""
+    from src.agent.nodes import generate_analytics_report
+    result = generate_analytics_report(req.query, req.report, req.sources)
+    return AnalyticsResponse(
+        metrics=result.get("metrics", []),
+        charts=result.get("charts", []),
+        graph_data=result.get("graph_data"),
+        page=1,
+        has_more=False,
+    )
+
+
+@app.post("/api/analytics/more")
+async def analytics_more(req: AnalyticsRequest):
+    """Generate additional charts and graph nodes from data we haven't surfaced yet.
+    Returns a new page of charts/metrics so the user can page through without losing earlier ones."""
+    import copy
+    from src.agent.nodes import (
+        _extract_report_data_charts,
+        _extract_fallback_metrics,
+        _generate_enriched_analytics_graph,
+        _extract_topic_charts,
+    )
+    offset = len(req.metrics or []) + (req.page or 1) * 5
+    base_charts = _extract_report_data_charts(req.query, req.report)
+    topic_charts = _extract_topic_charts(req.query)
+    merged = (base_charts or []) + (topic_charts or [])
+    new_charts = merged[offset:offset + 3] if len(merged) > offset else []
+    extra_metrics = _extract_fallback_metrics(req.query, req.report)
+    new_metrics = extra_metrics[(req.page or 1) * 4:(req.page or 1) * 4 + 4] if extra_metrics else []
+    graph = _generate_enriched_analytics_graph(req.query, req.report, req.sources)
+    if graph and graph.get("nodes"):
+        start = (req.page or 1) * 6
+        graph["nodes"] = graph["nodes"][start:start + 6]
+        graph["edges"] = [
+            e for e in graph.get("edges", [])
+            if any(n.get("id") == e.get("source") for n in graph["nodes"])
+            and any(n.get("id") == e.get("target") for n in graph["nodes"])
+        ]
+    has_more = (offset + 3) < len(merged)
+    return AnalyticsResponse(
+        metrics=new_metrics,
+        charts=new_charts,
+        graph_data=graph,
+        page=(req.page or 1) + 1,
+        has_more=has_more,
+    )
+
 
 @app.post("/api/upload")
 async def upload_document(files: List[UploadFile] = File(...)):

@@ -883,6 +883,12 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
     let currentThreadId = null;
     let currentSources = [];
     let currentQueryText = '';
+    let currentQuery = '';
+    let currentMetrics = [];
+    let currentCharts = [];
+    let currentGraphData = null;
+    let analyticsPage = 1;
+    let analyticsHasMore = false;
 
     // Suggestion chips
     suggestionChips.forEach(chip => {
@@ -1324,13 +1330,21 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
 
             addLog('success', 'Analytics dashboard ready!');
 
-            // Render real data from API
+            // Track pagination state for "more charts" flow
+            currentQuery = query;
+            currentReportMarkdown = currentReportMarkdown || '';
+            currentSources = sources || [];
             const realMetrics = data.metrics && data.metrics.length > 0 ? data.metrics : generateDemoMetrics(query);
             const realCharts  = data.charts  && data.charts.length  > 0 ? data.charts  : generateDemoCharts(query);
-            renderDataEvidence(realMetrics, realCharts);
+            currentMetrics = realMetrics;
+            currentCharts = realCharts;
+            currentGraphData = data.graph_data || generateDemoGraph(query);
+            analyticsPage = 1;
+            analyticsHasMore = data.has_more || false;
+            renderDataEvidence(currentMetrics, currentCharts);
 
-            if (data.graph_data && data.graph_data.nodes && data.graph_data.nodes.length > 0) {
-                renderKnowledgeGraph(data.graph_data);
+            if (currentGraphData && currentGraphData.nodes && currentGraphData.nodes.length > 0) {
+                renderKnowledgeGraph(currentGraphData);
             } else {
                 renderKnowledgeGraph(generateDemoGraph(query));
             }
@@ -1607,9 +1621,22 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
 
                 if (chartData.description) {
                     const desc = document.createElement('p');
-                    desc.style.cssText = 'color:#6b6b80;font-size:0.78rem;margin:0 0 14px 0;line-height:1.5;font-family:Inter,sans-serif';
+                    desc.style.cssText = 'color:#6b6b80;font-size:0.78rem;margin:0 0 8px 0;line-height:1.5;font-family:Inter,sans-serif';
                     desc.textContent = chartData.description;
                     wrapper.appendChild(desc);
+                } else {
+                    wrapper.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:8px' }));
+                }
+
+                if (chartData.source_url) {
+                    const srcLink = document.createElement('a');
+                    srcLink.href = chartData.source_url;
+                    srcLink.target = '_blank';
+                    srcLink.style.cssText = 'display:inline-block;color:#00d4ff;font-size:0.75rem;margin-bottom:14px;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;';
+                    srcLink.innerHTML = '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
+                    srcLink.onmouseover = () => srcLink.style.background = 'rgba(0,212,255,0.2)';
+                    srcLink.onmouseout = () => srcLink.style.background = 'rgba(0,212,255,0.1)';
+                    wrapper.appendChild(srcLink);
                 } else {
                     wrapper.appendChild(Object.assign(document.createElement('div'), { style: 'margin-bottom:14px' }));
                 }
@@ -1783,12 +1810,59 @@ This report is based on analysis of ${Math.floor(Math.random() * 5 + 2)} sources
         });
     });
 
+    // Load more charts/graph data without losing previous items
+    document.getElementById('load-more-charts')?.addEventListener('click', async () => {
+        if (!currentQuery) return;
+        const btn = document.getElementById('load-more-charts');
+        const original = btn.innerHTML;
+        btn.innerHTML = '⏳';
+        try {
+            const res = await fetch(`${API_BASE}/api/analytics/more`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    query: currentQuery,
+                    report: currentReportMarkdown,
+                    sources: currentSources,
+                    metrics: currentMetrics,
+                    charts: currentCharts,
+                    graph_data: currentGraphData,
+                    page: analyticsPage,
+                }),
+            });
+            if (!res.ok) throw new Error('More analytics failed');
+            const data = await res.json();
+            const extraMetrics = data.metrics || [];
+            const extraCharts = data.charts || [];
+            const extraGraph = data.graph_data || {};
+            // Append to existing sets
+            currentMetrics = [...currentMetrics, ...extraMetrics];
+            currentCharts = [...currentCharts, ...extraCharts];
+            if (extraGraph.nodes && extraGraph.nodes.length) {
+                currentGraphData = currentGraphData || { nodes: [], edges: [] };
+                currentGraphData.nodes = [...(currentGraphData.nodes || []), ...(extraGraph.nodes || [])];
+                currentGraphData.edges = [...(currentGraphData.edges || []), ...(extraGraph.edges || [])];
+            }
+            analyticsPage = data.page || analyticsPage + 1;
+            analyticsHasMore = data.has_more || false;
+            renderDataEvidence(currentMetrics, currentCharts);
+            renderKnowledgeGraph(currentGraphData);
+            if (!analyticsHasMore) {
+                btn.style.display = 'none';
+            }
+        } catch (err) {
+            console.error('Load more analytics failed:', err);
+        } finally {
+            btn.innerHTML = original;
+        }
+    });
+
     // Download Word Report
     document.getElementById('download-word')?.addEventListener('click', async () => {
         if (!currentReportMarkdown) return;
         const btn = document.getElementById('download-word');
         const originalHtml = btn.innerHTML;
-        btn.innerHTML = '⌛'; // loading state
+        btn.innerHTML = '⌛';
         try {
             const res = await fetch(`${API_BASE}/api/export/docx`, {
                 method: 'POST',
@@ -1796,17 +1870,8 @@ This report is based on analysis of ${Math.floor(Math.random() * 5 + 2)} sources
                 body: JSON.stringify({ markdown_content: currentReportMarkdown })
             });
             if (!res.ok) throw new Error('Export failed');
-            
             const blob = await res.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'Research_Report.docx';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            window.URL.revokeObjectURL(url);
-            
+            triggerDownload(blob, 'Research_Report.docx');
             btn.innerHTML = '✓';
             setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
         } catch (err) {
@@ -1814,6 +1879,72 @@ This report is based on analysis of ${Math.floor(Math.random() * 5 + 2)} sources
             btn.innerHTML = '❌';
             setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
         }
+    });
+
+    async function downloadJSON(endpoint, filename) {
+        const payload = { query: currentQuery || '', report: currentReportMarkdown || '', metrics: currentMetrics || [], charts: currentCharts || [], graph_data: currentGraphData || {}, sources: currentSources || [] };
+        const res = await fetch(`${API_BASE}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error('Download failed');
+        const blob = await res.blob();
+        triggerDownload(blob, filename);
+    }
+
+    function blobFromRes(res) {
+        if (res.headers.get('content-type')?.includes('application/vnd.openxmlformats-officedocument.wordprocessingml.document')) {
+            return res.blob();
+        }
+        return res.blob();
+    }
+
+    function triggerDownload(blob, filename) {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+    }
+
+    function setBtnState(btn, state) {
+        const map = { loading: '⌛', success: '✓', error: '❌' };
+        btn.innerHTML = map[state] || '';
+        if (state !== 'loading') setTimeout(() => { btn.innerHTML = btn.getAttribute('data-original') || ''; }, 2000);
+    }
+
+    document.getElementById('download-analytics')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.setAttribute('data-original', btn.innerHTML);
+        setBtnState(btn, 'loading');
+        try {
+            await downloadJSON('/api/download/analytics', 'analytics_dashboard.docx');
+            setBtnState(btn, 'success');
+        } catch { setBtnState(btn, 'error'); }
+    });
+
+    document.getElementById('download-combined')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.setAttribute('data-original', btn.innerHTML);
+        setBtnState(btn, 'loading');
+        try {
+            await downloadJSON('/api/download/combined', 'complete_research.docx');
+            setBtnState(btn, 'success');
+        } catch { setBtnState(btn, 'error'); }
+    });
+
+    document.getElementById('download-graph')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.setAttribute('data-original', btn.innerHTML);
+        setBtnState(btn, 'loading');
+        try {
+            await downloadJSON('/api/download/graph', 'knowledge_graph.docx');
+            setBtnState(btn, 'success');
+        } catch { setBtnState(btn, 'error'); }
     });
 
     // Start New Research
@@ -1834,12 +1965,20 @@ This report is based on analysis of ${Math.floor(Math.random() * 5 + 2)} sources
         isRunning = false;
         currentSources = [];
         currentQueryText = '';
+        currentQuery = '';
+        currentMetrics = [];
+        currentCharts = [];
+        currentGraphData = null;
+        analyticsPage = 1;
+        analyticsHasMore = false;
 
         // Reset analytics UI
         const analyticsContainer = document.getElementById('analytics-btn-container');
         if (analyticsContainer) analyticsContainer.style.display = 'none';
         const dataPanel = document.getElementById('data-evidence-panel');
         if (dataPanel) dataPanel.style.display = 'none';
+        const loadMoreBtn = document.getElementById('load-more-charts');
+        if (loadMoreBtn) loadMoreBtn.style.display = '';
 
         // Focus the input
         input.focus();
