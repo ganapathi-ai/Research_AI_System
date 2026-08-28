@@ -1529,3 +1529,14 @@ input { font-family: inherit; }
     clip: rect(0,0,0,0);
     white-space: nowrap;
 }
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
