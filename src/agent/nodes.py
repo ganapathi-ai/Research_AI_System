@@ -568,21 +568,7 @@ Sources consulted:
 
 Extract analytics data now."""
 
-    # --- ATTEMPT 1: Structured output (best case) ---
-    try:
-        structured_llm = llm.with_structured_output(AnalyticsReport)
-        analytics: AnalyticsReport = structured_llm.invoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=user_prompt),
-        ])
-        graph_data = analytics.graph.dict() if analytics.graph else None
-        charts = [c.dict() for c in analytics.charts] if analytics.charts else []
-        metrics = analytics.metrics or []
-        logger.info(f"✅ Structured analytics: {len(metrics)} metrics, {len(charts)} charts")
-        return {"metrics": metrics, "charts": charts, "graph_data": graph_data}
-
-    except Exception as e:
-        logger.warning(f"⚠️ Structured output failed, trying JSON fallback: {e}")
+    # --- ATTEMPT 1: JSON mode generation (structured output requires tool calling which many models lack) ---
 
     # --- ATTEMPT 2: JSON mode fallback ---
     try:
