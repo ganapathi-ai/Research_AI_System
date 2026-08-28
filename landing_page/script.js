@@ -847,6 +847,16 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
         }
     };
 
+if (typeof window.marked !== 'undefined' && typeof window.marked.use === 'function') {
+    const renderer = new window.marked.Renderer();
+    const linkRenderer = renderer.link;
+    renderer.link = function(href, title, text) {
+        let html = linkRenderer.call(this, href, title, text);
+        return html.replace(/^<a /, '<a target="_blank" rel="noopener" ');
+    };
+    window.marked.use({ renderer });
+}
+
 // ============================================================
 // AGENT CONSOLE — API INTEGRATION
 // ============================================================
@@ -1636,17 +1646,16 @@ const markdownParser = (typeof window.marked !== 'undefined' && typeof window.ma
                     'cursor:default'
                 ].join(';');
                 
-                const iconHtml = '<i class="fas fa-external-link-alt" style="margin-right:4px;"></i>Data Evidence';
-
                 div.innerHTML = `
                     <div style="font-size:1.9rem;font-weight:800;color:${accentColors[i % accentColors.length]};letter-spacing:-0.02em;line-height:1;font-family:'Outfit',sans-serif; margin-right:20px">${bigNum}</div>
                     <div style="color:#c4c4d4;font-size:0.82rem;line-height:1.4;font-family:'Inter',sans-serif">${restText || metric}</div>
                     <div style="margin-top:4px;height:2px;border-radius:2px;background:${accentColors[i % accentColors.length]}40;margin-bottom:6px;"><div style="height:100%;width:${40+Math.random()*55}%;background:${accentColors[i % accentColors.length]};border-radius:2px;transition:width 1s ease"></div></div>
-                    <div style="margin-top:auto;padding-top:4px;">
-                        <a href="${sourceUrls[0] || '#'}" target="_blank" style="display:inline-block;color:#00d4ff;font-size:0.7rem;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:4px 8px;border-radius:4px;transition:background 0.2s;" onmouseover="this.style.background='rgba(0,212,255,0.2)'" onmouseout="this.style.background='rgba(0,212,255,0.1)'"
-                            ${!sourceUrls.length ? 'onclick="return false;"' : ''}>
-                            ${iconHtml}
-                        </a>
+                    <div style="margin-top:auto;padding-top:4px;display:flex;flex-wrap:wrap;gap:4px">
+                        ${sourceUrls.length > 0 ? sourceUrls.map(url => `
+                            <a href="${url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#00d4ff;font-size:0.65rem;text-decoration:none;font-weight:600;font-family:Inter,sans-serif;background:rgba(0,212,255,0.1);padding:3px 8px;border:1px solid rgba(0,212,255,0.2);border-radius:8px;transition:background 0.2s;" onmouseover="this.style.background='rgba(0,212,255,0.2)'" onmouseout="this.style.background='rgba(0,212,255,0.1)'">
+                                ${url.replace(/https?:\/\//, '').substring(0, 30)}${url.length > 30 ? '...' : ''}
+                            </a>
+                        `).join('') : '<span style="color:#6b6b80;font-size:0.65rem;font-family:Inter,sans-serif">No direct source</span>'}
                     </div>
                 `;
                 div.addEventListener('mouseenter', () => { div.style.transform = 'translateY(-3px)'; div.style.borderColor = accentColors[i % accentColors.length] + '88'; });
