@@ -592,16 +592,18 @@ Return your answer as VALID JSON in this exact format:
 }"""
 
         import json
+        import re
         response = llm.invoke([
             SystemMessage(content=json_prompt),
             HumanMessage(content=user_prompt + "\n\nReturn ONLY valid JSON, no markdown fences."),
         ])
         raw = response.content.strip()
-        # Strip markdown code fences if present
-        if raw.startswith("```"):
-            raw = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
-            if raw.endswith("```"):
-                raw = raw[:-3].strip()
+        
+        # Robustly extract JSON block using regex
+        match = re.search(r'\{.*\}', raw, re.DOTALL)
+        if match:
+            raw = match.group(0)
+            
         data = json.loads(raw)
         metrics = data.get("metrics", [])
         raw_charts = data.get("charts", [])
