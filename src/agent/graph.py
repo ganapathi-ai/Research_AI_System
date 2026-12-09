@@ -47,6 +47,10 @@ from src.agent.nodes import (
 logger = logging.getLogger(__name__)
 
 
+# Shared checkpointer across graph rebuilds so thread_id history survives document uploads/clears
+_shared_memory = MemorySaver()
+
+
 def build_graph(collection=None):
     """
     Compile the LangGraph research agent workflow.
@@ -124,21 +128,19 @@ def build_graph(collection=None):
     # ── After report → END ────────────────────────────────────────────────────
     workflow.add_edge("generate_report", END)
 
-    # ── Memory: MemorySaver keeps conversation history across messages ────────
+    # ── Memory: shared MemorySaver keeps conversation history across messages ──
     # Each conversation is identified by a "thread_id" passed in config.
     # This implements the stateful agent from Module 3.
-    memory = MemorySaver()
-
-    # Compile the graph with checkpointing
-    compiled = workflow.compile(checkpointer=memory)
+    compiled = workflow.compile(checkpointer=_shared_memory)
 
     logger.info("LangGraph research agent compiled successfully.")
     return compiled
 
 
-# ── Singleton graph instance ──────────────────────────────────────────────────
-# This is rebuilt whenever the vectorstore changes (new PDFs uploaded).
+# ── Bounded graph cache ───────────────────────────────────────────────────────
+# Rebuilt when the vectorstore changes (new PDFs uploaded).
 _graph_cache: dict = {}
+_MAX_GRAPH_CACHE = 4
 
 
 def get_graph(collection=None):
@@ -149,6 +151,8 @@ def get_graph(collection=None):
     cache_key = id(collection) if collection is not None else "no_docs"
 
     if cache_key not in _graph_cache:
+        if len(_graph_cache) >= _MAX_GRAPH_CACHE:
+            _graph_cache.clear()
         logger.info(f"Building new graph (collection: {cache_key})")
         _graph_cache[cache_key] = build_graph(collection=collection)
 

@@ -2,8 +2,8 @@
 router.py — LLM Provider with automatic fallback.
 
 Priority order:
-  1. Groq  — llama-3.3-70b-versatile (fastest, most capable free model)
-  2. OpenRouter — meta-llama/llama-3.1-8b-instruct:free (backup)
+  1. Groq       — openai/gpt-oss-120b (with 20b and qwen3.6-27b fallbacks)
+  2. OpenRouter — nvidia/nemotron-3-super-120b-a12b:free (and free fallbacks)
 
 If Groq hits rate limits or is unavailable, automatically switches
 to OpenRouter without any user action needed.

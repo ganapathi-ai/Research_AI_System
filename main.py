@@ -1,9 +1,9 @@
+import asyncio
 import os
 import uuid
 import logging
 from datetime import datetime
 from typing import List, Optional
-import tempfile
 from io import BytesIO
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -29,14 +29,23 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Research Agent API")
 
-# CORS middleware - allows frontend to communicate with backend
+# CORS middleware - configure explicit origins via ALLOWED_ORIGINS env var in production
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000")
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, replace with specific origins
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint for load balancers and Render."""
+    return {"status": "ok"}
 
 # Serve the 3D frontend
 app.mount("/assets", StaticFiles(directory="landing_page"), name="assets")
@@ -77,6 +86,7 @@ class AnalyticsRequest(BaseModel):
     metrics: Optional[List[str]] = None
     charts: Optional[List[dict]] = None
     graph_data: Optional[dict] = None
+    focus: Optional[str] = None
 
 class AnalyticsResponse(BaseModel):
     metrics: List[str]
@@ -89,40 +99,58 @@ class ExportRequest(BaseModel):
     markdown_content: str
 
 
-# Global state for simplicity (in a real app, use a DB to track collections per thread)
+# Global state for simplicity (in a real app, use a DB/tenant-scoped store per session)
 GLOBAL_CHROMA_CLIENT = None
 GLOBAL_CHROMA_COLLECTION = None
 HAS_DOCUMENTS = False
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per file
+
+
+def _ensure_vectorstore():
+    """Lazily initialize ChromaDB and sync HAS_DOCUMENTS with persisted chunks."""
+    global GLOBAL_CHROMA_CLIENT, GLOBAL_CHROMA_COLLECTION, HAS_DOCUMENTS
+    if GLOBAL_CHROMA_CLIENT is None:
+        client, collection = get_vectorstore(persist=True)
+        GLOBAL_CHROMA_CLIENT = client
+        GLOBAL_CHROMA_COLLECTION = collection
+        try:
+            HAS_DOCUMENTS = collection.count() > 0
+        except Exception:
+            HAS_DOCUMENTS = False
+    return GLOBAL_CHROMA_COLLECTION
+
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat_endpoint(req: ChatRequest):
     """Handles chat queries via LangGraph."""
     thread_id = req.thread_id or str(uuid.uuid4())
-    
+    collection = _ensure_vectorstore()
+
     # Get graph bound to current collection
-    graph = get_graph(collection=GLOBAL_CHROMA_COLLECTION)
-    
+    graph = get_graph(collection=collection if HAS_DOCUMENTS else None)
+
     agent_input = {
         "messages": [HumanMessage(content=req.query)],
         "research_query": req.query,
         "has_documents": HAS_DOCUMENTS,
         "sources": [],
+        "web_results": None,
+        "rag_results": None,
+        "error": None,
     }
-    
+
     graph_config = {"configurable": {"thread_id": thread_id}}
-    
+
     final_state = None
     try:
-        # We use .invoke instead of stream since FastAPI will just return the JSON
-        # In a real app we could use StreamingResponse
-        final_state = graph.invoke(agent_input, config=graph_config)
+        final_state = await asyncio.to_thread(graph.invoke, agent_input, graph_config)
     except Exception as e:
         logger.error(f"Agent error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-        
+        raise HTTPException(status_code=500, detail="An internal error occurred while processing the research query.")
+
     if not final_state:
         raise HTTPException(status_code=500, detail="Graph execution failed.")
-        
+
     return ChatResponse(
         report=final_state.get("final_report", "No report generated."),
         route=final_state.get("route_decision", "unknown"),
@@ -139,15 +167,21 @@ async def analytics_endpoint(req: AnalyticsRequest):
     """Second-query endpoint: generates analytics dashboard from a completed research report."""
     from src.agent.nodes import generate_analytics_report
     try:
-        result = generate_analytics_report(req.query, req.report, req.sources)
+        result = await asyncio.to_thread(
+            generate_analytics_report, req.query, req.report, req.sources, focus=req.focus
+        )
+        metrics = result.get("metrics", [])
+        charts = result.get("charts", [])
         return AnalyticsResponse(
-            metrics=result.get("metrics", []),
-            charts=result.get("charts", []),
-            graph_data=result.get("graph_data")
+            metrics=metrics,
+            charts=charts,
+            graph_data=result.get("graph_data"),
+            page=1,
+            has_more=bool(metrics or charts),
         )
     except Exception as e:
         logger.error(f"Analytics generation failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Analytics generation failed.")
 
 
 # ============================================================
@@ -232,14 +266,20 @@ async def refresh_analytics(req: AnalyticsRequest):
     """Re-generate analytics with a different lens (more charts / different cut of the data).
     Caller can supply a 'focus' parameter to drive which metrics are emphasised."""
     from src.agent.nodes import generate_analytics_report
-    result = generate_analytics_report(req.query, req.report, req.sources)
-    return AnalyticsResponse(
-        metrics=result.get("metrics", []),
-        charts=result.get("charts", []),
-        graph_data=result.get("graph_data"),
-        page=1,
-        has_more=False,
-    )
+    try:
+        result = await asyncio.to_thread(
+            generate_analytics_report, req.query, req.report, req.sources, focus=req.focus
+        )
+        return AnalyticsResponse(
+            metrics=result.get("metrics", []),
+            charts=result.get("charts", []),
+            graph_data=result.get("graph_data"),
+            page=1,
+            has_more=False,
+        )
+    except Exception as e:
+        logger.error(f"Analytics refresh failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Analytics refresh failed.")
 
 
 @app.post("/api/analytics/more")
@@ -247,54 +287,67 @@ async def analytics_more(req: AnalyticsRequest):
     """Generate additional charts and graph nodes from data we haven't surfaced yet.
     Returns a new page of charts/metrics so the user can page through without losing earlier ones."""
     from src.agent.nodes import generate_analytics_report
-    
-    # Use the LLM to dig deep and extract new metrics/charts from the paper
-    result = generate_analytics_report(
-        req.query, 
-        req.report, 
-        req.sources, 
-        is_more=True,
-        existing_metrics=req.metrics,
-        existing_charts=req.charts
-    )
-    
+
+    current_page = req.page or 1
+    try:
+        result = await asyncio.to_thread(
+            generate_analytics_report,
+            req.query,
+            req.report,
+            req.sources,
+            is_more=True,
+            existing_metrics=req.metrics,
+            existing_charts=req.charts,
+            focus=req.focus,
+        )
+    except Exception as e:
+        logger.error(f"Load more analytics failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to load additional analytics.")
+
+    new_metrics = result.get("metrics", [])
+    new_charts = result.get("charts", [])
+    next_page = current_page + 1
+    has_more = bool(new_charts or new_metrics) and next_page < 4
+
     return AnalyticsResponse(
-        metrics=result.get("metrics", []),
-        charts=result.get("charts", []),
-        graph_data=result.get("graph"),
-        page=(req.page or 1) + 1,
-        has_more=True,
+        metrics=new_metrics,
+        charts=new_charts,
+        graph_data=result.get("graph_data"),
+        page=next_page,
+        has_more=has_more,
     )
 
 
 @app.post("/api/upload")
 async def upload_document(files: List[UploadFile] = File(...)):
-    """Handles PDF uploads and indexes them in ChromaDB."""
-    global GLOBAL_CHROMA_CLIENT, GLOBAL_CHROMA_COLLECTION, HAS_DOCUMENTS
-    
+    """Handles document uploads and indexes them in ChromaDB."""
+    global HAS_DOCUMENTS
+
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")
-        
-    if GLOBAL_CHROMA_CLIENT is None:
-        client, collection = get_vectorstore(persist=True)
-        GLOBAL_CHROMA_CLIENT = client
-        GLOBAL_CHROMA_COLLECTION = collection
+
+    collection = _ensure_vectorstore()
 
     file_data = []
-    allowed_extensions = ('.pdf', '.docx', '.doc', '.xlsx', '.pptx', '.txt', '.md', '.csv')
+    allowed_extensions = ('.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv')
     for f in files:
-        if not f.filename.lower().endswith(allowed_extensions):
-            raise HTTPException(status_code=400, detail=f"File {f.filename} format is not supported.")
+        safe_name = os.path.basename(f.filename or "uploaded_file")
+        if not safe_name.lower().endswith(allowed_extensions):
+            raise HTTPException(status_code=400, detail=f"File {safe_name} format is not supported.")
         contents = await f.read()
-        file_data.append((contents, f.filename))
-        
+        if len(contents) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=f"File {safe_name} exceeds the 25 MB limit.")
+        file_data.append((contents, safe_name))
+
     try:
-        chunks = add_documents_to_collection(file_data, GLOBAL_CHROMA_COLLECTION)
-        HAS_DOCUMENTS = True
+        chunks = await asyncio.to_thread(add_documents_to_collection, file_data, collection)
+        HAS_DOCUMENTS = chunks > 0 or collection.count() > 0
         return {"message": f"Successfully indexed {len(files)} files into {chunks} chunks."}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
-        logger.error(f"Document processing failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Document processing failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Document processing failed.")
 
 @app.delete("/api/upload")
 async def clear_documents():

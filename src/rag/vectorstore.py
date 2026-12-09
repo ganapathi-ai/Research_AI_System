@@ -83,6 +83,9 @@ def _split_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OV
     """Split text into overlapping chunks."""
     if not text.strip():
         return []
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    step = max(1, chunk_size - max(0, overlap))
     chunks = []
     start = 0
     while start < len(text):
@@ -90,7 +93,7 @@ def _split_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OV
         chunk = text[start:end]
         if chunk.strip():
             chunks.append(chunk.strip())
-        start += chunk_size - overlap
+        start += step
     return chunks
 
 
@@ -99,7 +102,7 @@ def extract_text_from_document(file_bytes: bytes, filename: str) -> List[dict]:
     Extract text from a document (PDF, DOCX, XLSX, PPTX, TXT, MD, CSV) and split into chunks.
     """
     try:
-        ext = filename.lower().split('.')[-1]
+        ext = os.path.splitext(filename)[1].lower().lstrip('.')
         full_text = ""
         
         if ext == 'pdf':
@@ -109,10 +112,13 @@ def extract_text_from_document(file_bytes: bytes, filename: str) -> List[dict]:
                     if page_text:
                         full_text += f"\n[Page {page_num}]\n{page_text}\n"
                         
-        elif ext in ['docx', 'doc']:
+        elif ext == 'docx':
             import docx
             doc = docx.Document(io.BytesIO(file_bytes))
             full_text = "\n".join([para.text for para in doc.paragraphs])
+            
+        elif ext == 'doc':
+            raise ValueError("Legacy .doc format is not supported; please convert to .docx.")
             
         elif ext == 'xlsx':
             import pandas as pd
@@ -175,27 +181,31 @@ def add_documents_to_collection(
     all_records = []
     for file_bytes, filename in files:
         records = extract_text_from_document(file_bytes, filename)
-        all_records.extend(records)
+        if records:
+            # Replace any stale chunks from an earlier upload of the same filename
+            try:
+                collection.delete(where={"source": filename})
+            except Exception as del_err:
+                logger.debug(f"No prior chunks to delete for {filename}: {del_err}")
+            all_records.extend(records)
 
     if not all_records:
         return 0
 
     # Add in batches of 100 (ChromaDB limit per call)
     batch_size = 100
+    added_count = 0
     for i in range(0, len(all_records), batch_size):
         batch = all_records[i:i + batch_size]
-        # Skip if IDs already exist (re-upload protection)
-        existing = collection.get(ids=[r["id"] for r in batch])
-        new_records = [r for r in batch if r["id"] not in existing["ids"]]
-        if new_records:
-            collection.add(
-                ids=[r["id"] for r in new_records],
-                documents=[r["document"] for r in new_records],
-                metadatas=[r["metadata"] for r in new_records],
-            )
+        collection.add(
+            ids=[r["id"] for r in batch],
+            documents=[r["document"] for r in batch],
+            metadatas=[r["metadata"] for r in batch],
+        )
+        added_count += len(batch)
 
-    logger.info(f"Added {len(all_records)} chunks to ChromaDB collection")
-    return len(all_records)
+    logger.info(f"Added {added_count} chunks to ChromaDB collection")
+    return added_count
 
 
 # ─────────────────────────────────────────────────────────────────────────────

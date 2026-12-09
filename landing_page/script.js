@@ -1101,9 +1101,10 @@ if (typeof window.marked !== 'undefined' && typeof window.marked.use === 'functi
                 reportPanel.style.display = 'block';
             }
 
-            // Store data for analytics second-query
+            // Store data for analytics second-query & downloads
             currentSources = data.sources || [];
             currentQueryText = query;
+            currentQuery = query;
 
             // Show the optional analytics button — user decides when to generate
             showAnalyticsButton(query, false);
@@ -1342,21 +1343,17 @@ if (typeof window.marked !== 'undefined' && typeof window.marked.use === 'functi
 
             // Track pagination state for "more charts" flow
             currentQuery = query;
-            currentReportMarkdown = currentReportMarkdown || '';
+            currentReportMarkdown = report || currentReportMarkdown || '';
             currentSources = sources || [];
-            const realMetrics = data.metrics && data.metrics.length > 0 ? data.metrics : generateDemoMetrics(query);
-            const realCharts  = data.charts  && data.charts.length  > 0 ? data.charts  : generateDemoCharts(query);
-            currentMetrics = realMetrics;
-            currentCharts = realCharts;
-            currentGraphData = data.graph_data || generateDemoGraph(query);
+            currentMetrics = Array.isArray(data.metrics) ? data.metrics : [];
+            currentCharts = Array.isArray(data.charts) ? data.charts : [];
+            currentGraphData = data.graph_data || { nodes: [], edges: [] };
             analyticsPage = 1;
             analyticsHasMore = data.has_more || false;
             renderDataEvidence(currentMetrics, currentCharts);
 
             if (currentGraphData && currentGraphData.nodes && currentGraphData.nodes.length > 0) {
                 renderKnowledgeGraph(currentGraphData);
-            } else {
-                renderKnowledgeGraph(generateDemoGraph(query));
             }
 
             container.style.display = 'none';
@@ -1367,15 +1364,12 @@ if (typeof window.marked !== 'undefined' && typeof window.marked.use === 'functi
 
         } catch (err) {
             console.error('Analytics generation failed:', err);
-            addLog('warn', 'Analytics API failed — using estimated data.');
-            // Graceful fallback to demo data
-            renderDataEvidence(generateDemoMetrics(query), generateDemoCharts(query));
-            renderKnowledgeGraph(generateDemoGraph(query));
+            addLog('warn', 'Analytics API failed — could not extract analytics for this report.');
+            currentMetrics = [];
+            currentCharts = [];
+            currentGraphData = { nodes: [], edges: [] };
+            renderDataEvidence([], []);
             container.style.display = 'none';
-
-            // Auto-scroll to dashboard even on fallback
-            const panel = document.getElementById('data-evidence-panel');
-            if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
         }
     }
 
@@ -1611,6 +1605,12 @@ if (typeof window.marked !== 'undefined' && typeof window.marked.use === 'functi
         chartInstances = [];
         metricsContainer.innerHTML = '';
         chartsContainer.innerHTML  = '';
+
+        if ((!metrics || metrics.length === 0) && (!charts || charts.length === 0)) {
+            chartsContainer.innerHTML = '<div style="color:#8b8b9e;font-size:0.9rem;padding:16px;text-align:center;border:1px dashed rgba(255,255,255,0.1);border-radius:12px;">No structured quantitative data or charts could be extracted from this report.</div>';
+            panel.style.display = 'block';
+            return;
+        }
 
         // ── Metric KPI Cards ──────────────────────────────────────────────
         if (metrics && metrics.length > 0) {
@@ -2057,17 +2057,21 @@ This report is based on analysis of ${Math.floor(Math.random() * 5 + 2)} sources
         currentSources = [];
         currentQueryText = '';
         currentQuery = '';
+        currentReportMarkdown = '';
+        currentThreadId = null;
         currentMetrics = [];
         currentCharts = [];
         currentGraphData = null;
         analyticsPage = 1;
         analyticsHasMore = false;
 
-        // Reset analytics UI
+        // Reset analytics & graph UI
         const analyticsContainer = document.getElementById('analytics-btn-container');
         if (analyticsContainer) analyticsContainer.style.display = 'none';
         const dataPanel = document.getElementById('data-evidence-panel');
         if (dataPanel) dataPanel.style.display = 'none';
+        const graphPanel = document.getElementById('report-graph-panel');
+        if (graphPanel) graphPanel.style.display = 'none';
         const loadMoreBtn = document.getElementById('load-more-charts');
         if (loadMoreBtn) loadMoreBtn.style.display = '';
 

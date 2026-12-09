@@ -82,10 +82,10 @@ class Config:
         # LangSmith (optional)
         if self.langsmith_api_key and self.langsmith_api_key != "your_langsmith_api_key_here":
             status["langsmith"] = True
-            # Set LangSmith env vars for auto-tracing
-            os.environ["LANGSMITH_API_KEY"] = self.langsmith_api_key
-            os.environ["LANGCHAIN_TRACING_V2"] = "true"
-            os.environ["LANGCHAIN_PROJECT"] = self.langsmith_project
+            if self.langsmith_tracing.lower() == "true":
+                os.environ["LANGSMITH_API_KEY"] = self.langsmith_api_key
+                os.environ["LANGCHAIN_TRACING_V2"] = "true"
+                os.environ["LANGCHAIN_PROJECT"] = self.langsmith_project
         else:
             status["langsmith"] = False
 
@@ -129,7 +129,7 @@ class Config:
         if self.has_groq:
             return "Groq — GPT-OSS 120B"
         elif self.has_openrouter:
-            return "OpenRouter — Llama 3.1 8B (Free)"
+            return "OpenRouter — Nemotron 3 Super 120B (Free)"
         return "None"
 
 

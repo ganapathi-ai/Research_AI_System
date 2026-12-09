@@ -40,3 +40,5 @@ class AgentState(TypedDict):
     error: Optional[str]
     current_step: Optional[str]
     graph_data: Optional[dict]
+    metrics: Optional[List[str]]
+    charts: Optional[List[dict]]

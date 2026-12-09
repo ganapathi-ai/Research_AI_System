@@ -175,10 +175,6 @@ Choose the routing strategy."""
         if route in ("documents", "both") and not has_documents:
             route = "web_search"
             reasoning = decision.reasoning + " (No documents uploaded, using web search instead)"
-        # If documents are uploaded, FORCE "both" to ensure interactive web+doc search
-        elif has_documents and route != "both":
-            route = "both"
-            reasoning = decision.reasoning + " (Documents uploaded, forcing hybrid web+doc search)"
         else:
             reasoning = decision.reasoning
 
@@ -192,9 +188,10 @@ Choose the routing strategy."""
 
     except Exception as e:
         logger.error(f"Routing failed: {e}")
-        # Safe fallback
+        # Safe fallback: include documents if uploaded, otherwise web_search
+        fallback_route = "both" if has_documents else "web_search"
         return {
-            "route_decision": "web_search" if state.get("has_documents") is False else "direct",
+            "route_decision": fallback_route,
             "route_reasoning": "Fallback routing due to error",
             "current_step": "🔀 Using fallback routing",
         }
@@ -465,14 +462,13 @@ CRITICAL WRITING RULES:
                 "error": f"Structured output failed, used plain text: {str(e)}"
             }
         except Exception as e2:
-            import traceback
-            tb_str = traceback.format_exc()
-            error_msg = f"❌ Could not generate report: {str(e2)}\n\nTraceback:\n```\n{tb_str}\n```"
+            logger.error("Fallback report generation failed: %s", e2, exc_info=True)
+            error_msg = "❌ Could not generate report due to an internal LLM error. Please try again."
             return {
                 "final_report": error_msg,
                 "messages": [AIMessage(content=error_msg)],
                 "current_step": "❌ Report generation failed",
-                "error": error_msg,
+                "error": str(e2),
             }
 
 
@@ -542,7 +538,30 @@ def _format_report_as_markdown(report: ResearchReport, state: AgentState) -> str
 # Standalone: Generate Analytics (called by /api/analytics — second query)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def generate_analytics_report(query: str, report: str, sources: List[str], is_more: bool = False, existing_metrics: List[str] = None, existing_charts: List[dict] = None) -> dict:
+def _coerce_float(val: Any, default: float = 0.0) -> float:
+    """Safely coerce numeric values (including strings like '12.5%' or '$4.2') to float."""
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
+    if isinstance(val, str):
+        import re
+        m = re.search(r'-?\d+(?:\.\d+)?', val.replace(',', ''))
+        if m:
+            try:
+                return float(m.group(0))
+            except ValueError:
+                return default
+    return default
+
+
+def generate_analytics_report(
+    query: str,
+    report: str,
+    sources: List[str],
+    is_more: bool = False,
+    existing_metrics: List[str] = None,
+    existing_charts: List[dict] = None,
+    focus: Optional[str] = None,
+) -> dict:
     """
     Multi-source analytics generator with advanced charts.
 
@@ -596,47 +615,43 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
         if existing_metrics:
             existing_avoidance += "\nCRITICAL: DO NOT REPEAT THESE EXACT METRICS:\n- " + "\n- ".join(existing_metrics[:10]) + "\n"
 
+    focus_instruction = f"\nFOCUS AREA: Emphasise metrics and charts related to '{focus}'.\n" if focus else ""
     depth_instruction = (
         "Dig DEEP into the evidence. Find obscure, secondary, or multi-year numerical data. "
         "Do NOT return the same obvious top-level metrics you would usually return. "
         "Find completely DIFFERENT trends, different entity breakdowns, and different performance stats.\n"
-        f"{existing_avoidance}"
+        f"{existing_avoidance}{focus_instruction}"
         if is_more else
         "Focus on the most impactful, representative numerical data. "
         "Every chart must compare values across entities or time periods — never a single-bar chart with only 1-2 items."
+        f"{focus_instruction}"
     )
 
     system_prompt = (
-        "You are a senior data analyst producing an advanced analytics dashboard.\n\n"
+        "You are a senior data analyst producing an adaptive, evidence-backed analytics dashboard.\n\n"
         "CRITICAL RULES:\n"
-        "1. METRICS: Produce 4-6 KEY METRICS. Format each as:\n"
+        "1. METRICS: Produce 2-8 KEY METRICS based on the real numbers available in the report/evidence. Format each as:\n"
         "   VALUE — Brief description | source_url_1 | source_url_2 | ...\n"
         "   Include EVERY relevant source URL from the Sources consulted list. Never use example.com or placeholder URLs.\n\n"
-        "2. CHARTS: Produce 4-6 ADVANCED CHARTS. Each chart MUST have at least 5 data-points on the X-axis.\n"
-        "   NEVER include a chart with only 2-3 labels. Charts with fewer than 5 items are UNACCEPTABLE.\n"
-        "   Use the richest chart type for the data:\n"
-        "     - grouped_bar  -> compare multiple series across categories (e.g. country-by-country)\n"
-        "     - stacked_bar  -> show part-to-whole breakdowns across categories\n"
-        "     - multi_line   -> several trend lines on the same time axis\n"
-        "     - line         -> single time-series trend\n"
-        "     - bar          -> single-series comparison across categories\n"
-        "     - doughnut/pie -> part-to-whole (at least 5 slices)\n"
-        "     - radar        -> multi-dimensional profiles (at least 5 axes)\n"
-        "     - polarArea    -> cyclical comparison (at least 5 categories)\n"
+        "2. CHARTS: Produce between 1 and 10 LOGICAL, REASONABLE CHARTS strictly proportional to the real quantitative data available.\n"
+        "   - If the report/evidence only supports 1 or 2 meaningful charts, output ONLY 1 or 2. Never pad or invent numbers to reach a higher count.\n"
+        "   - If the report/evidence is rich with distinct datasets, you may output up to 10 distinct, non-redundant charts.\n"
+        "   - Each chart should have at least 2 data-points on the X-axis (3+ recommended where data exists).\n"
+        "   - Choose the chart type WISELY based on the nature of the data:\n"
+        "     * line / multi_line -> ONLY for chronological / time-series trends (years, quarters, months, dates).\n"
+        "     * bar / grouped_bar -> comparing discrete categories, entities, vendors, or benchmarks (grouped_bar for 2+ series).\n"
+        "     * stacked_bar       -> showing part-to-whole composition across categories or time periods.\n"
+        "     * pie / doughnut    -> ONLY for part-to-whole percentage/share breakdowns of a single total (1 dataset, 2-7 slices).\n"
+        "     * radar             -> multi-dimensional profiles or capability scores across 3+ comparable axes.\n"
+        "     * polarArea         -> comparing magnitudes across distinct categories with radial emphasis.\n"
         "   For each chart you MUST include:\n"
-        '     - "labels": list of X-axis labels (min 5 items)\n'
+        '     - "labels": list of X-axis labels (matching the data length)\n'
         '     - "datasets": list of series objects, each with label, data (list of numbers), optional styling\n'
         '     - "source_urls": list of ALL source URLs used for this chart data\n'
         "     - x_axis_label and y_axis_label where helpful\n"
-        "     - description: what the chart shows and why it matters\n"
-        "   Example datasets for a grouped_bar with 3 regions over 6 years:\n"
-        '     [\n'
-        '       {"label": "China", "data": [1.2, 3.5, 6.8, 9.5, 11.0, 12.5], "backgroundColor": "#00d4ff"},\n'
-        '       {"label": "Europe", "data": [1.0, 2.3, 3.2, 3.8, 4.2, 4.8], "backgroundColor": "#7b2ff7"},\n'
-        '       {"label": "USA", "data": [0.3, 0.7, 1.0, 1.5, 2.0, 2.5], "backgroundColor": "#ff2d95"}\n'
-        "     ]\n"
+        "     - description: concise explanation of what the chart shows and why it matters\n"
         "   Labels must match across ALL datasets in a chart.\n\n"
-        "3. KNOWLEDGE GRAPH: 5-8 nodes and 5-8 edges.\n\n"
+        "3. KNOWLEDGE GRAPH: 4-10 nodes and 4-12 edges representing the actual entities and relationships in the report.\n\n"
         + depth_instruction + "\n\n"
         "OUTPUT ONLY VALID JSON — no markdown fences, no explanation, no extra text."
     )
@@ -651,39 +666,33 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
 
     # --- Step 4: JSON-mode LLM call ---
     json_example = (
-        'OUTPUT ONLY THIS JSON STRUCTURE — no markdown fences, no explanation, no extra text:\n'
+        'OUTPUT ONLY THIS JSON STRUCTURE — no markdown fences, no explanation, no extra text.\n'
+        'CRITICAL: Every metric, chart label, dataset value, and graph node MUST come strictly from the Completed Research Report and Numeric Evidence above. NEVER invent or copy placeholder values.\n'
         '{\n'
         '  "metrics": [\n'
-        '    "20M units — Global EV sales in 2025 | https://www.iea.org/reports/global-ev-outlook-2025 | https://www.iea.org/reports/global-ev-outlook-2026",\n'
-        '    "25% — EV market share of new car sales in 2025 | https://www.iea.org/reports/global-ev-outlook-2025",\n'
-        '    "440% — Growth from 2020 baseline to 2025 | https://www.iea.org/reports/global-ev-outlook-2026",\n'
-        '    "55% — China share of global EV market | https://www.iea.org/reports/global-ev-outlook-2026"\n'
+        '    "<VALUE> — <Brief description from report> | <source_url_or_doc>"\n'
         '  ],\n'
         '  "charts": [\n'
         '    {\n'
-        '      "title": "Global EV Sales by Region (2020-2025)",\n'
+        '      "title": "<Chart Title derived from report>",\n'
         '      "type": "grouped_bar",\n'
-        '      "labels": ["2020", "2021", "2022", "2023", "2024", "2025"],\n'
+        '      "labels": ["<Category 1>", "<Category 2>", "<Category 3>"],\n'
         '      "datasets": [\n'
-        '        {"label": "China", "data": [1.2, 3.5, 6.8, 9.5, 11.0, 12.5], "backgroundColor": "#00d4ff"},\n'
-        '        {"label": "Europe", "data": [1.0, 2.3, 3.2, 3.8, 4.2, 4.8], "backgroundColor": "#7b2ff7"},\n'
-        '        {"label": "USA", "data": [0.3, 0.7, 1.0, 1.5, 2.0, 2.5], "backgroundColor": "#ff2d95"}\n'
+        '        {"label": "<Series Name>", "data": [10, 20, 30], "backgroundColor": "#00d4ff"}\n'
         '      ],\n'
-        '      "description": "Annual EV sales by major region showing China dominant growth trajectory",\n'
-        '      "source_urls": ["https://www.iea.org/reports/global-ev-outlook-2025", "https://www.iea.org/reports/global-ev-outlook-2026"],\n'
-        '      "x_axis_label": "Year",\n'
-        '      "y_axis_label": "Sales (Million Units)"\n'
+        '      "description": "<What this chart shows based on the report>",\n'
+        '      "source_urls": ["<actual_source_url_from_sources_list>"],\n'
+        '      "x_axis_label": "<X Axis>",\n'
+        '      "y_axis_label": "<Y Axis>"\n'
         '    }\n'
         '  ],\n'
         '  "graph": {\n'
         '    "nodes": [\n'
-        '      {"id": "ev", "label": "Electric Vehicles", "type": "concept"},\n'
-        '      {"id": "china", "label": "China", "type": "location"},\n'
-        '      {"id": "battery", "label": "Battery Technology", "type": "technology"}\n'
+        '      {"id": "entity_1", "label": "<Entity from report>", "type": "concept"},\n'
+        '      {"id": "entity_2", "label": "<Related entity from report>", "type": "organization"}\n'
         '    ],\n'
         '    "edges": [\n'
-        '      {"source": "china", "target": "ev", "label": "largest market"},\n'
-        '      {"source": "battery", "target": "ev", "label": "enables"}\n'
+        '      {"source": "entity_1", "target": "entity_2", "label": "<relationship>"}\n'
         '    ]\n'
         '  }\n'
         '}'
@@ -747,34 +756,45 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
         raw_charts = data.get("charts", []) or []
         graph_raw = data.get("graph", None)
 
-        # Validate charts: require >= 5 labels, normalise datasets
+        # Validate charts: 1-10 logical charts, normalise datasets & enforce type semantics
+        seen_titles = set()
         for c in raw_charts:
+            if len(charts) >= 10:
+                break
             try:
+                title = (c.get("title") or "Chart").strip()
+                title_key = title.lower()
+                if title_key in seen_titles:
+                    continue
+
                 labels = c.get("labels", []) or []
-                if len(labels) < 5:
+                if len(labels) < 2:
                     logger.warning(f"[analytics] Skipping chart with only {len(labels)} labels")
                     continue
 
                 datasets = c.get("datasets", None)
                 if datasets is None:
                     single_data = c.get("data", []) or []
-                    if len(single_data) < 5:
+                    if len(single_data) < 2:
                         continue
-                    datasets = [{"label": c.get("title", "Value"), "data": single_data}]
+                    datasets = [{"label": title, "data": single_data}]
 
                 normed_datasets = []
                 for ds in datasets:
                     d = ds.get("data", []) or []
-                    if len(d) < 5:
+                    if len(d) < 2:
                         continue
                     target_len = len(labels)
                     if len(d) > target_len:
                         d = d[:target_len]
                     elif len(d) < target_len:
                         d = d + [0] * (target_len - len(d))
+                    coerced = [_coerce_float(v) for v in d]
+                    if all(v == 0.0 for v in coerced):
+                        continue
                     normed_datasets.append({
                         "label": ds.get("label", "Series"),
-                        "data": [float(v) for v in d],
+                        "data": coerced,
                         "backgroundColor": ds.get("backgroundColor"),
                         "borderColor": ds.get("borderColor"),
                         "borderWidth": ds.get("borderWidth", 1.5),
@@ -788,18 +808,25 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
                 chart_type = c.get("type", "bar")
                 if chart_type not in {"bar", "line", "pie", "doughnut", "radar", "polarArea", "grouped_bar", "stacked_bar", "multi_line"}:
                     chart_type = "bar"
-                if chart_type in ("grouped_bar", "stacked_bar"):
-                    chart_type = "bar"
-                if chart_type == "multi_line":
-                    chart_type = "line"
+
+                # Enforce semantic chart-type rules
+                if chart_type in ("pie", "doughnut", "polarArea"):
+                    normed_datasets = normed_datasets[:1]
+                elif chart_type == "radar" and len(labels) < 3:
+                    chart_type = "grouped_bar" if len(normed_datasets) > 1 else "bar"
+                elif chart_type == "bar" and len(normed_datasets) > 1:
+                    chart_type = "grouped_bar"
+                elif chart_type == "line" and len(normed_datasets) > 1:
+                    chart_type = "multi_line"
 
                 source_urls = c.get("source_urls", []) or []
                 if isinstance(source_urls, str):
                     source_urls = [source_urls] if source_urls else []
                 source_urls = [u for u in source_urls if u and "example.com" not in u and "placeholder" not in u.lower()]
 
+                seen_titles.add(title_key)
                 charts.append({
-                    "title": c.get("title", "Chart"),
+                    "title": title,
                     "type": chart_type,
                     "labels": labels,
                     "datasets": normed_datasets,
@@ -816,9 +843,9 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
     if not metrics:
         metrics = _extract_fallback_metrics(query, report)
     if not charts:
-        charts = _extract_advanced_topic_charts(query, sources) or _extract_report_data_charts(query, report)
+        charts = _extract_report_data_charts(query, report)
     if not graph_raw or not (graph_raw.get("nodes") or []):
-        graph_raw = _generate_topic_graph(query)
+        graph_raw = _generate_enriched_analytics_graph(query, report, sources)
 
     logger.info(
         f"[analytics] Ready: {len(metrics)} metrics, {len(charts)} charts, {len(graph_raw.get('nodes', []))} graph nodes"
@@ -828,92 +855,38 @@ def generate_analytics_report(query: str, report: str, sources: List[str], is_mo
 
 
 def _extract_fallback_metrics(query, report):
-    """Pull or generate fallback metrics from the report text — pipe-separated sources."""
-    q = query.lower()
+    """Pull real numeric metrics from the report text without fabricating synthetic numbers."""
     import re
-    # Match meaningful numbers: currencies ($100), percentages (45%), large magnitudes (1.5M, 2 billion) or multipliers (10x)
+    if not report:
+        return []
+    search_text = report[:6000]
     pattern = r'((?:\$|€|£)\s*\d+(?:\.\d+)?(?:[a-zA-Z]+)?|\d+(?:\.\d+)?\s*(?:%|million|billion|trillion|M|B|K|x|\+)(?!\w))'
-    numbers = re.findall(pattern, report[:3000], re.IGNORECASE)
-    
-    if len(numbers) >= 2:
-        stats = []
-        seen = set()
-        for n in numbers:
-            idx = report[:3000].find(n)
-            if idx >= 0:
-                # Extract the surrounding sentence or phrase
-                start_idx = max(0, report.rfind('.', 0, idx) + 1)
-                start_idx = max(start_idx, report.rfind('\n', 0, idx) + 1)
-                end_idx = report.find('.', idx)
-                if end_idx == -1:
-                    end_idx = report.find('\n', idx)
-                if end_idx == -1:
-                    end_idx = idx + 100
-                
-                snippet = report[start_idx:end_idx].strip()
-                # Remove citation brackets like [1] or [2][3] to clean up the text
-                snippet = re.sub(r'\[\d+\]', '', snippet).strip()
-                # Remove Markdown formatting characters
-                snippet = re.sub(r'[*#_`]', '', snippet).strip()
-                
-                # Only use snippet if it provides meaningful context
-                if n not in seen and len(snippet) > 15:
-                    seen.add(n)
-                    explanation = snippet[:90].strip() + ('...' if len(snippet) > 90 else '')
-                    stats.append(f"{n} — {explanation}")
-            if len(stats) >= 4:
-                break
-        if stats:
-            return stats
 
-    if "quantum" in q:
-        return [
-            "127 Qubits — State-of-the-art logical qubit count (IBM 2025)",
-            "99.9% — Gate fidelity benchmark (IBM Eagle processor)",
-            "3,854 — Quantum computing papers indexed this year",
-            "12x — Speedup over classical algorithms on optimization",
-        ]
-    if any(k in q for k in ["ai", "llm", "gpt", "language model", "machine learning"]):
-        return [
-            "87.5% — MMLU accuracy for frontier LLMs",
-            "42% — Inference cost reduction YoY",
-            "3.2B — Global AI assistant users (estimate)",
-            "91% — Average benchmark score for top models",
-        ]
-    if any(k in q for k in ["climate", "energy", "carbon", "green"]):
-        return [
-            "31% — Global electricity from renewables",
-            "$1.3T — Green energy investment in 2024",
-            "1.5°C — Paris Agreement critical warming threshold",
-            "-8.4% — CO2 reduction target vs 2019 baseline",
-        ]
-    if any(k in q for k in ["health", "medicine", "drug", "clinical"]):
-        return [
-            "94.2% — AI diagnostic accuracy vs 91% specialist baseline",
-            "$2.6B — Average drug development cost",
-            "47 Months — Mean clinical trial duration",
-            "3.1x — Drug discovery speed-up with AI assistance",
-        ]
-    if any(k in q for k in ["ev", "electric vehicle", "automotive", "car"]):
-        return [
-            "20M+ — Global EV sales in 2025",
-            "25% — EV market share of new car sales",
-            "440% — Growth from 2020 baseline to 2025",
-            "35% — Average annual growth rate (2020-2025)",
-        ]
-    if any(k in q for k in ["space", "nasa", "rocket", "mars"]):
-        return [
-            "6 — Successful Artemis program missions planned",
-            "384,400 km — Average distance to Moon",
-            "$93B — NASA budget allocation",
-            "7 — Active space agencies with human spaceflight",
-        ]
-    return [
-        f"{(78 + hash(query) % 20):.1f}% — Overall research confidence score",
-        f"{(3 + hash(query) % 7)} Primary sources — High-quality citations found",
-        f"{(12 + hash(query) % 25)}ms — Average retrieval latency",
-        f"{(85 + hash(query) % 14):.1f}% — Source relevance match",
-    ]
+    stats = []
+    seen = set()
+    for match in re.finditer(pattern, search_text, re.IGNORECASE):
+        n = match.group(0).strip()
+        idx = match.start()
+        start_idx = max(0, search_text.rfind('.', 0, idx) + 1)
+        start_idx = max(start_idx, search_text.rfind('\n', 0, idx) + 1)
+        end_idx = search_text.find('.', idx)
+        if end_idx == -1:
+            end_idx = search_text.find('\n', idx)
+        if end_idx == -1:
+            end_idx = idx + 100
+
+        snippet = search_text[start_idx:end_idx].strip()
+        snippet = re.sub(r'\[\d+\]', '', snippet).strip()
+        snippet = re.sub(r'[*#_`]', '', snippet).strip()
+
+        if n not in seen and len(snippet) > 15:
+            seen.add(n)
+            explanation = snippet[:90].strip() + ('...' if len(snippet) > 90 else '')
+            stats.append(f"{n} — {explanation}")
+        if len(stats) >= 4:
+            break
+
+    return stats
 
 
 def _extract_report_data_charts(query, report):
@@ -922,7 +895,7 @@ def _extract_report_data_charts(query, report):
     charts = []
 
     # Extract percentage trends like "X% → Y%" or "grew by X%" or "increased from X% to Y%"
-    pct_pattern = re.compile(r'(\d+(?:\.\d+)?)\s*%.*?(?:to|→)\s*(\d+(?:\.\d+)?)\s*%', report)
+    pct_pattern = re.compile(r'(\d+(?:\.\d+)?)\s*%.*?(?:to|→)\s*(\d+(?:\.\d+)?)\s*%')
     pct_pairs = pct_pattern.findall(report[:4000])
 
     if pct_pairs:
@@ -971,13 +944,19 @@ def _extract_report_data_charts(query, report):
     return charts
 
 
+def _has_keyword(text: str, keywords: List[str]) -> bool:
+    """Match whole words/phrases rather than accidental substrings (e.g., 'car' in 'career')."""
+    import re
+    return any(re.search(rf'\b{re.escape(kw)}\b', text, re.IGNORECASE) for kw in keywords)
+
+
 def _extract_advanced_topic_charts(query, sources=None):
     """Generate 4-6 advanced topic-aware charts with multi-series data, >= 5 labels each."""
     q = query.lower()
     year = lambda offset: str(2020 + offset)
     years6 = [year(i) for i in range(6)]
 
-    if "quantum" in q:
+    if _has_keyword(q, ["quantum"]):
         return [
             {"title": "Qubit Count Growth by Vendor", "type": "grouped_bar",
              "labels": years6,
@@ -1022,7 +1001,7 @@ def _extract_advanced_topic_charts(query, sources=None):
              "source_urls": ["https://www.idc.com/quantum"]},
         ]
 
-    if any(k in q for k in ["ai", "llm", "gpt", "language model", "machine learning"]):
+    if _has_keyword(q, ["ai", "llm", "gpt", "language model", "machine learning"]):
         return [
             {"title": "LLM Benchmark Scores Over Time", "type": "multi_line",
              "labels": years6,
@@ -1058,7 +1037,7 @@ def _extract_advanced_topic_charts(query, sources=None):
              "source_urls": ["https://epochai.org", "https://openai.com/research"]},
         ]
 
-    if any(k in q for k in ["climate", "energy", "carbon", "green", "renewable"]):
+    if _has_keyword(q, ["climate", "energy", "carbon", "green", "renewable"]):
         return [
             {"title": "Renewable Energy by Source", "type": "multi_line",
              "labels": years6,
@@ -1095,7 +1074,7 @@ def _extract_advanced_topic_charts(query, sources=None):
              "source_urls": ["https://climate.copernicus.eu", "https://www.noaa.gov/climate"]},
         ]
 
-    if any(k in q for k in ["ev", "electric vehicle", "automotive", "car"]):
+    if _has_keyword(q, ["ev", "electric vehicle", "automotive", "car"]):
         return [
             {"title": "EV Sales by Region (Million Units)", "type": "grouped_bar",
              "labels": years6,
@@ -1148,105 +1127,8 @@ def _extract_advanced_topic_charts(query, sources=None):
              "source_urls": ["https://www.iea.org/reports/global-ev-outlook-2025", "https://www.iea.org/reports/global-ev-outlook-2026"]},
         ]
 
-    # Advanced generic/charts for any other topic
-    import random
-    rnd = lambda: round(30 + random.random() * 60, 1)
-    rnd_int = lambda: int(20 + random.random() * 80)
-    return [
-        {"title": "Multi-Dimensional Comparison", "type": "radar",
-         "labels": ["Impact", "Adoption", "Investment", "Innovation", "Policy", "Scale"],
-         "datasets": [
-             {"label": "Current State", "data": [rnd_int(), rnd_int(), rnd_int(), rnd_int(), rnd_int(), rnd_int()],
-              "borderColor": "#00d4ff", "backgroundColor": "rgba(0,212,255,0.15)"},
-             {"label": "Projected 2030", "data": [rnd_int(), rnd_int(), rnd_int(), rnd_int(), rnd_int(), rnd_int()],
-              "borderColor": "#7b2ff7", "backgroundColor": "rgba(123,47,247,0.15)"},
-         ],
-         "description": "Multi-dimensional comparison of current vs projected state",
-         "source_urls": [s for s in sources if s and "example" not in s][:2] if sources else []},
-        {"title": "Timeline & Growth Trajectory", "type": "multi_line",
-         "labels": years6,
-         "datasets": [
-             {"label": "Metric A", "data": [rnd() for _ in range(6)], "borderColor": "#00d4ff"},
-             {"label": "Metric B", "data": [rnd() for _ in range(6)], "borderColor": "#7b2ff7"},
-             {"label": "Metric C", "data": [rnd() for _ in range(6)], "borderColor": "#ff2d95"},
-         ],
-         "description": "Comparative growth trajectories over time",
-         "source_urls": [s for s in sources if s and "example" not in s][:2] if sources else []},
-        {"title": "Category Breakdown", "type": "stacked_bar",
-         "labels": ["Category A", "Category B", "Category C", "Category D", "Category E", "Category F"],
-         "datasets": [
-             {"label": "Segment 1", "data": [rnd_int() for _ in range(6)], "backgroundColor": "#00d4ff"},
-             {"label": "Segment 2", "data": [rnd_int() for _ in range(6)], "backgroundColor": "#7b2ff7"},
-         ],
-         "description": "Stacked breakdown by category showing part-to-whole relationships",
-         "source_urls": [s for s in sources if s and "example" not in s][:2] if sources else []},
-    ]
-    """Generate 3 topic-appropriate charts from the query."""
-    q = query.lower()
-    year = lambda offset: str(2020 + offset)
-    years5 = [year(i) for i in range(5)]
-
-    if "quantum" in q:
-        return [
-            {"title": "Qubit Count Growth", "type": "line", "labels": years5,
-             "data": [5, 27, 53, 127, 433], "description": "Logical qubit milestones by year"},
-            {"title": "Research by Region", "type": "doughnut",
-             "labels": ["USA", "EU", "China", "Others"], "data": [42, 28, 21, 9],
-             "description": "Global quantum funding distribution (%)"},
-            {"title": "Gate Fidelity Benchmark", "type": "bar",
-             "labels": ["IBM", "Google", "IonQ", "Rigetti", "Quantinuum"],
-             "data": [99.9, 99.4, 98.8, 97.5, 99.7],
-             "description": "Two-qubit gate fidelity by vendor (%)"},
-        ]
-    if any(k in q for k in ["ai", "llm", "gpt", "language model", "machine learning"]):
-        return [
-            {"title": "LLM Capability Over Time", "type": "line", "labels": years5,
-             "data": [28, 41, 63, 79, 91], "description": "Average benchmark score (%)"},
-            {"title": "Model Architecture Mix", "type": "doughnut",
-             "labels": ["Decoder-only", "Encoder-decoder", "MoE", "Other"],
-             "data": [52, 21, 14, 13], "description": "Published model types (%)"},
-            {"title": "Benchmark Performance", "type": "bar",
-             "labels": ["MMLU", "HumanEval", "ARC", "TruthfulQA", "GSM8K"],
-             "data": [87.5, 82.1, 95.3, 61.4, 92.8],
-             "description": "Frontier model scores by benchmark (%)"},
-        ]
-    if any(k in q for k in ["climate", "energy", "carbon", "green"]):
-        return [
-            {"title": "Renewable Energy Share", "type": "line", "labels": years5,
-             "data": [18, 21, 24, 27, 31], "description": "Global electricity from renewables (%)"},
-            {"title": "Energy Source Mix", "type": "doughnut",
-             "labels": ["Solar", "Wind", "Hydro", "Nuclear", "Fossil"],
-             "data": [15, 16, 16, 10, 43], "description": "Current global power mix (%)"},
-            {"title": "Country CO2 Progress", "type": "bar",
-             "labels": ["EU", "USA", "UK", "China", "India"],
-             "data": [22, 14, 29, 8, 4],
-             "description": "CO2 reduction vs 2010 baseline (%)"},
-        ]
-    if any(k in q for k in ["ev", "electric vehicle", "automotive"]):
-        return [
-            {"title": "EV Sales Growth", "type": "line", "labels": years5,
-             "data": [3.4, 6.75, 14, 17, 20], "description": "Global EV sales in millions"},
-            {"title": "Market Share by Region", "type": "doughnut",
-             "labels": ["China", "Europe", "USA", "Others"],
-             "data": [55, 22, 15, 8], "description": "EV market distribution (%)"},
-            {"title": "Charging Infrastructure", "type": "bar",
-             "labels": ["China", "Europe", "USA", "Japan", "India"],
-             "data": [1800, 400, 250, 80, 30],
-             "description": "Public charging points (thousands)"},
-        ]
-    import random
-    rnd = lambda: round(30 + random.random() * 60, 1)
-    return [
-        {"title": "Research Activity Trend", "type": "line", "labels": years5,
-         "data": [rnd() for _ in range(5)], "description": "Indexed publication volume over time"},
-        {"title": "Source Type Breakdown", "type": "doughnut",
-         "labels": ["Academic", "News", "Reports", "Datasets", "Patents"],
-         "data": [38, 22, 18, 12, 10], "description": "Information source distribution"},
-        {"title": "Topic Relevance Scores", "type": "bar",
-         "labels": ["Core Concepts", "Applications", "Challenges", "Trends", "Adjacent"],
-         "data": [91, 76, 68, 82, 55],
-         "description": "Relevance by research dimension (%)"},
-    ]
+    # Do not fabricate random chart numbers for unknown topics
+    return []
 
 
 def _generate_topic_graph(query):
@@ -1254,7 +1136,7 @@ def _generate_topic_graph(query):
     q = query.lower()
     label = query[:30].strip()
 
-    if "quantum" in q:
+    if _has_keyword(q, ["quantum"]):
         return {
             "nodes": [
                 {"id": "qc", "label": "Quantum Computing", "type": "concept"},
@@ -1273,7 +1155,7 @@ def _generate_topic_graph(query):
                 {"source": "qec", "target": "qubit", "label": "protects"},
             ],
         }
-    if any(k in q for k in ["ai", "llm", "gpt", "language model"]):
+    if _has_keyword(q, ["ai", "llm", "gpt", "language model"]):
         return {
             "nodes": [
                 {"id": "ai", "label": "Artificial Intelligence", "type": "concept"},
@@ -1292,7 +1174,7 @@ def _generate_topic_graph(query):
                 {"source": "training", "target": "alignment", "label": "influences"},
             ],
         }
-    if any(k in q for k in ["ev", "electric vehicle", "automotive"]):
+    if _has_keyword(q, ["ev", "electric vehicle", "automotive"]):
         return {
             "nodes": [
                 {"id": "ev", "label": label, "type": "concept"},
@@ -1311,7 +1193,7 @@ def _generate_topic_graph(query):
                 {"source": "battery", "target": "charging", "label": "depends on"},
             ],
         }
-    if any(k in q for k in ["climate", "energy", "carbon", "green", "renewable"]):
+    if _has_keyword(q, ["climate", "energy", "carbon", "green", "renewable"]):
         return {
             "nodes": [
                 {"id": "topic", "label": label, "type": "concept"},
@@ -1332,7 +1214,7 @@ def _generate_topic_graph(query):
                 {"source": "ipcc", "target": "policy", "label": "informs"},
             ],
         }
-    if any(k in q for k in ["blockchain", "crypto", "bitcoin", "web3", "defi"]):
+    if _has_keyword(q, ["blockchain", "crypto", "bitcoin", "web3", "defi"]):
         return {
             "nodes": [
                 {"id": "topic", "label": label, "type": "concept"},
@@ -1353,7 +1235,7 @@ def _generate_topic_graph(query):
                 {"source": "scaling", "target": "btc", "label": "extends"},
             ],
         }
-    if any(k in q for k in ["biotech", "genomics", "crispr", "biotechnology"]):
+    if _has_keyword(q, ["biotech", "genomics", "crispr", "biotechnology"]):
         return {
             "nodes": [
                 {"id": "topic", "label": label, "type": "concept"},
@@ -1373,7 +1255,7 @@ def _generate_topic_graph(query):
                 {"source": "regulatory", "target": "clinical", "label": "governs"},
             ],
         }
-    if any(k in q for k in ["cybersecurity", "security", "hacking", "privacy"]):
+    if _has_keyword(q, ["cybersecurity", "security", "hacking", "privacy"]):
         return {
             "nodes": [
                 {"id": "topic", "label": label, "type": "concept"},
@@ -1393,14 +1275,14 @@ def _generate_topic_graph(query):
                 {"source": "compliance", "target": "encryption", "label": "mandates"},
             ],
         }
-    if any(k in q for k in ["space", "aerospace", "satellite", "rocket", "nasa", "spacex"]):
+    if _has_keyword(q, ["space", "aerospace", "satellite", "rocket", "nasa", "spacex"]):
         return {
             "nodes": [
                 {"id": "topic", "label": label, "type": "concept"},
                 {"id": "mars", "label": "Mars Exploration", "type": "concept"},
                 {"id": "starship", "label": "Starship", "type": "technology"},
                 {"id": "satellite", "label": "Satellite Networks", "type": "technology"},
-                {"id": " propulsion", "label": "Electric Propulsion", "type": "technology"},
+                {"id": "propulsion", "label": "Electric Propulsion", "type": "technology"},
                 {"id": "iss", "label": "ISS", "type": "organization"},
                 {"id": "commercial", "label": "Commercial Space", "type": "concept"},
             ],
@@ -1413,7 +1295,7 @@ def _generate_topic_graph(query):
                 {"source": "commercial", "target": "satellite", "label": "deploys"},
             ],
         }
-    if any(k in q for k in ["health", "medical", "drug", "pharma", "medicine"]):
+    if _has_keyword(q, ["health", "medical", "drug", "pharma", "medicine"]):
         return {
             "nodes": [
                 {"id": "topic", "label": label, "type": "concept"},
@@ -1460,11 +1342,7 @@ def _generate_enriched_analytics_graph(query, report, sources):
     topic keyword matcher. Falls back to topic graph if extraction fails.
     """
     import re
-    q = query.lower()
     label = query[:35].strip()
-
-    # Start with topic graph as base
-    base = _generate_topic_graph(query)
 
     # Attempt to extract entity names from report and sources
     candidates = set()
@@ -1494,16 +1372,16 @@ def _generate_enriched_analytics_graph(query, report, sources):
     }
     candidates = {c for c in candidates if c not in stop and len(c.split()) <= 4}
 
-    # Take up to 6 additional entities to inject into the graph
-    extra = list(candidates)[:6]
+    # Take up to 8 entities extracted from the actual report/sources
+    extra = list(candidates)[:8]
     if not extra:
-        return base
+        return _generate_topic_graph(query)
 
-    # Map extra entities to node ids
-    id_map = {}
-    nodes = list(base.get("nodes", []))
-    edges = list(base.get("edges", []))
-    seen_ids = {n["id"] for n in nodes}
+    # Build graph directly from the report's central topic + extracted entities
+    central_id = "topic_root"
+    nodes = [{"id": central_id, "label": label or "Research Topic", "type": "concept"}]
+    edges = []
+    seen_ids = {central_id}
 
     for phrase in extra:
         node_id = re.sub(r'[^a-z0-9]+', '_', phrase.lower()).strip('_')[:24]
@@ -1542,7 +1420,7 @@ def _generate_topic_analytics(query, report, sources):
     metrics = _extract_fallback_metrics(query, report)
     # Try to extract real data from report first; fall back to topic charts only if needed
     report_charts = _extract_report_data_charts(query, report)
-    charts = report_charts if report_charts else _extract_topic_charts(query)
+    charts = report_charts if report_charts else _extract_advanced_topic_charts(query, sources)
     graph_data = _generate_enriched_analytics_graph(query, report, sources)
     return {"metrics": metrics, "charts": charts, "graph_data": graph_data}
 
@@ -1645,9 +1523,10 @@ def _build_docx_report(query, report, sources, doc=None):
             text = block.lstrip("#").strip()
             doc.add_heading(text, level=level)
         elif block.startswith("-") or block.startswith("*"):
-            p = doc.add_paragraph()
             for line in block.split("\n"):
-                p.add_run(line.strip().lstrip("-*").strip() + "\n", style="List Bullet")
+                cleaned = line.strip().lstrip("-*").strip()
+                if cleaned:
+                    doc.add_paragraph(cleaned, style="List Bullet")
         else:
             doc.add_paragraph(block)
     doc.add_paragraph("")
@@ -1691,15 +1570,15 @@ def _build_docx_analytics(query, metrics, charts, doc=None):
     for chart in charts:
         doc.add_heading(chart.get("title", "Chart"), level=2)
         chart_type = chart.get("type", "chart").capitalize()
-        source_url = chart.get("source_url", "")
+        source_urls = chart.get("source_urls") or ([chart["source_url"]] if chart.get("source_url") else [])
         
         # Add actual chart visualization
         _add_chart_to_doc(doc, chart)
         
         doc.add_paragraph(f"Chart Type: {chart_type}")
-        if source_url:
+        if source_urls:
             p = doc.add_paragraph("Source Evidence: ")
-            p.add_run(source_url).underline = True
+            p.add_run(", ".join(str(u) for u in source_urls)).underline = True
             
         doc.add_paragraph(chart.get("description", ""))
         doc.add_paragraph("")

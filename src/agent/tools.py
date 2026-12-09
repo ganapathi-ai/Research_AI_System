@@ -87,8 +87,9 @@ def create_rag_tool(vectorstore: "Chroma"):
 
         results = []
         for i, doc in enumerate(docs, start=1):
-            source = doc.metadata.get("source", "Unknown")
-            results.append(f"[Document {i} — {source}]\n{doc.page_content}\n")
+            source = doc.get("metadata", {}).get("source", "Unknown")
+            content = doc.get("document", "")
+            results.append(f"[Document {i} — {source}]\n{content}\n")
 
         return "\n---\n".join(results)
 
@@ -121,11 +122,44 @@ def format_web_results(raw_results: list) -> str:
 
     return "\n---\n".join(formatted)
 
+def _is_safe_public_url(url: str) -> bool:
+    """Validate URL scheme and ensure resolved IP is a public address (SSRF protection)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        hostname = parsed.hostname
+        if hostname.lower() in ("localhost", "localhost.localdomain"):
+            return False
+        for family, _, _, _, sockaddr in socket.getaddrinfo(hostname, None):
+            ip_str = sockaddr[0]
+            ip_obj = ipaddress.ip_address(ip_str)
+            if (
+                ip_obj.is_private
+                or ip_obj.is_loopback
+                or ip_obj.is_link_local
+                or ip_obj.is_reserved
+                or ip_obj.is_multicast
+                or ip_obj.is_unspecified
+            ):
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def scrape_urls(urls: list, max_chars_per_url: int = 3000) -> str:
-    """Scrape the full text of the given URLs, returning concatenated content."""
+    """Scrape the full text of the given public URLs, returning concatenated content."""
     scraped_content = []
 
     for url in urls[:8]:  # Top 8 URLs for rich multi-source context
+        if not isinstance(url, str) or not _is_safe_public_url(url):
+            logger.warning(f"Skipping unsafe or invalid URL: {url}")
+            continue
         text = ""
         # 1. Try Firecrawl first if configured
         if config.has_firecrawl:
@@ -150,7 +184,12 @@ def scrape_urls(urls: list, max_chars_per_url: int = 3000) -> str:
         try:
             import requests as _req
             from bs4 import BeautifulSoup
-            res = _req.get(url, timeout=10)
+            res = _req.get(
+                url,
+                timeout=10,
+                allow_redirects=False,
+                headers={"User-Agent": "ResearchAgent/1.0"},
+            )
             if res.status_code == 200:
                 soup = BeautifulSoup(res.content, "html.parser")
                 for script in soup(["script", "style"]):
