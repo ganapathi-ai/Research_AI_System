@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Research AI — Autonomous Synthesis & Analytics",
+  title: "D Tuning — Autonomous Synthesis & Analytics",
   description: "Professional AI research terminal with live reasoning, citations, and adaptive analytics.",
 };
 

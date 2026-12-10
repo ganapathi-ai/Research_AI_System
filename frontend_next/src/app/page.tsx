@@ -303,52 +303,52 @@ export default function HomePage() {
           style={{
             background:
               analyticsOpen || analyticsLoading
-                ? "linear-gradient(135deg, rgba(22,134,168,0.10) 0%, rgba(255,255,255,0.22) 55%, rgba(215,25,39,0.08) 100%)"
+                ? "linear-gradient(180deg, rgba(16,101,127,0.88) 0%, rgba(22,134,168,0.68) 38%, rgba(255,255,255,0.22) 72%, rgba(139,90,60,0.10) 100%)"
                 : hasSessionStarted
-                ? "linear-gradient(135deg, rgba(22,134,168,0.12) 0%, rgba(255,255,255,0.22) 55%, rgba(139,90,60,0.12) 100%)"
-                : "rgba(255,255,255,0.20)",
+                ? "linear-gradient(180deg, rgba(16,101,127,0.88) 0%, rgba(22,134,168,0.68) 38%, rgba(255,255,255,0.22) 72%, rgba(139,90,60,0.12) 100%)"
+                : "linear-gradient(180deg, rgba(16,101,127,0.90) 0%, rgba(22,134,168,0.72) 42%, rgba(255,255,255,0.18) 76%, rgba(255,255,255,0.18) 100%)",
           }}
         />
       </div>
 
-      {/* Bright Frosted Header */}
-      <header className="sticky top-0 z-30 border-b border-white/60 bg-white/70 backdrop-blur-xl">
+      {/* Coastal Teal Frosted Header */}
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#10657F]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-coastal text-white shadow-sm">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white shadow-sm">
               <Compass className="h-5 w-5" />
             </div>
-            <span className="font-serif text-xl font-semibold tracking-tight text-cocoa-ink">
-              Research AI
+            <span className="font-serif text-xl font-semibold tracking-tight text-white">
+              D Tuning
             </span>
           </div>
 
           {!hasSessionStarted && (
-            <div className="hidden items-center gap-6 text-xs font-medium text-cocoa-dark/85 md:flex">
-              <a href="#workspace" className="transition hover:text-coastal">
+            <div className="hidden items-center gap-6 text-xs font-medium text-white/85 md:flex">
+              <a href="#workspace" className="transition hover:text-white">
                 Workspace
               </a>
-              <a href="#workflow" className="transition hover:text-coastal">
+              <a href="#workflow" className="transition hover:text-white">
                 Workflow
               </a>
-              <a href="#capabilities" className="transition hover:text-coastal">
+              <a href="#capabilities" className="transition hover:text-white">
                 Capabilities
               </a>
-              <a href="#deliverables" className="transition hover:text-coastal">
+              <a href="#deliverables" className="transition hover:text-white">
                 Deliverables
               </a>
             </div>
           )}
 
           <div className="flex items-center gap-2.5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-cocoa/20 bg-white/85 px-3 py-1 font-mono text-xs text-cocoa-dark">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1 font-mono text-xs text-white">
               <span
                 className={`h-2 w-2 rounded-full ${
                   isResearching
                     ? "animate-pulse bg-crimson"
                     : thinkingStep === 5
-                    ? "bg-coastal"
-                    : "bg-cocoa"
+                    ? "bg-[#7DD3E8]"
+                    : "bg-white/80"
                 }`}
               />
               {isResearching ? "Researching..." : thinkingStep === 5 ? "Complete" : "Ready"}
@@ -357,7 +357,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={resetSession}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-cocoa/25 bg-white/85 px-3 py-1.5 text-xs font-medium text-cocoa-dark hover:border-crimson hover:text-crimson"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-crimson hover:border-crimson"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 New Research
@@ -930,7 +930,7 @@ export default function HomePage() {
                 <footer className="glass-card flex flex-wrap items-center justify-between gap-4 px-6 py-5 text-xs text-cocoa-dark/80">
                   <div className="flex items-center gap-2.5">
                     <Compass className="h-4 w-4 text-coastal" />
-                    <span className="font-serif text-sm font-semibold text-cocoa-ink">Research AI</span>
+                    <span className="font-serif text-sm font-semibold text-cocoa-ink">D Tuning</span>
                     <span>· Verifiable Autonomous Research &amp; Analytics</span>
                   </div>
                   <div className="flex items-center gap-5 font-mono text-[11px]">
