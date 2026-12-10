@@ -69,3 +69,8 @@ modules/
 
 # Claude
 .claude/
+
+# Node / Next.js
+node_modules/
+.next/
+frontend/

@@ -651,7 +651,10 @@ def generate_analytics_report(
         "     - x_axis_label and y_axis_label where helpful\n"
         "     - description: concise explanation of what the chart shows and why it matters\n"
         "   Labels must match across ALL datasets in a chart.\n\n"
-        "3. KNOWLEDGE GRAPH: 4-10 nodes and 4-12 edges representing the actual entities and relationships in the report.\n\n"
+        "3. KNOWLEDGE GRAPH: Extract 6-12 concrete entities (organizations, technologies, people, locations, concepts) directly from the report.\n"
+        "   - NEVER use raw URLs or generic labels like 'related to'.\n"
+        "   - Use specific directional verb relationships (e.g., 'develops', 'enables', 'reduces', 'regulates', 'competes with', 'deployed in').\n"
+        "   - Build a connected multi-hop network between entities, not just a single central hub.\n\n"
         + depth_instruction + "\n\n"
         "OUTPUT ONLY VALID JSON — no markdown fences, no explanation, no extra text."
     )
@@ -839,13 +842,14 @@ def generate_analytics_report(
                 logger.warning(f"[analytics] Skipping malformed chart: {ce}")
                 continue
 
-    # --- Step 6: Fallback chain ---
+    # --- Step 6: Fallback chain & graph sanitization ---
     if not metrics:
         metrics = _extract_fallback_metrics(query, report)
     if not charts:
         charts = _extract_report_data_charts(query, report)
-    if not graph_raw or not (graph_raw.get("nodes") or []):
-        graph_raw = _generate_enriched_analytics_graph(query, report, sources)
+    graph_raw = _sanitize_graph(graph_raw)
+    if not graph_raw or len(graph_raw.get("nodes", [])) < 2 or not graph_raw.get("edges"):
+        graph_raw = _sanitize_graph(_generate_enriched_analytics_graph(query, report, sources))
 
     logger.info(
         f"[analytics] Ready: {len(metrics)} metrics, {len(charts)} charts, {len(graph_raw.get('nodes', []))} graph nodes"
@@ -1335,82 +1339,174 @@ def _generate_topic_graph(query):
     }
 
 
+def _sanitize_graph(graph_raw: Optional[dict]) -> dict:
+    """Deduplicate nodes, normalize entity types, and remove dangling or self-loop edges."""
+    if not isinstance(graph_raw, dict):
+        return {"nodes": [], "edges": []}
+
+    allowed_types = {"concept", "organization", "technology", "person", "location"}
+    nodes = []
+    seen_ids = set()
+    for n in graph_raw.get("nodes") or []:
+        if not isinstance(n, dict):
+            continue
+        nid = str(n.get("id") or "").strip()
+        label = str(n.get("label") or nid).strip()
+        if not nid or not label or label.startswith("http"):
+            continue
+        if nid in seen_ids:
+            continue
+        seen_ids.add(nid)
+        ntype = str(n.get("type") or "concept").lower().strip()
+        if ntype not in allowed_types:
+            ntype = "concept"
+        nodes.append({"id": nid, "label": label, "type": ntype})
+
+    edges = []
+    seen_edges = set()
+    for e in graph_raw.get("edges") or []:
+        if not isinstance(e, dict):
+            continue
+        src = str(e.get("source") or "").strip()
+        tgt = str(e.get("target") or "").strip()
+        rel = str(e.get("label") or "connects to").strip()
+        if not src or not tgt or src == tgt:
+            continue
+        if src not in seen_ids or tgt not in seen_ids:
+            continue
+        key = (src, tgt, rel.lower())
+        if key in seen_edges:
+            continue
+        seen_edges.add(key)
+        edges.append({"source": src, "target": tgt, "label": rel})
+
+    return {"nodes": nodes, "edges": edges}
+
+
 def _generate_enriched_analytics_graph(query, report, sources):
-    """Generate a richer, report-aware knowledge graph for analytics dashboard.
-
-    Uses report text and sources to build a more specific graph than the simple
-    topic keyword matcher. Falls back to topic graph if extraction fails.
-    """
+    """Build a multi-hop, report-aware entity relationship graph with semantic edges."""
     import re
+    from collections import Counter
+
     label = query[:35].strip()
+    text = report or ""
+    counts: Counter = Counter()
 
-    # Attempt to extract entity names from report and sources
-    candidates = set()
-
-    # Pull capitalized multi-word phrases from report (potential orgs/technologies)
-    for m in re.finditer(r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})\b', report or ""):
+    # Pull capitalized multi-word entities (organizations, technologies, locations)
+    for m in re.finditer(r'\b([A-Z][a-zA-Z0-9]+(?:\s+[A-Z][a-zA-Z0-9]+){0,3})\b', text):
         phrase = m.group(1).strip()
-        if len(phrase) > 3 and len(phrase) < 50:
-            candidates.add(phrase)
+        if 3 <= len(phrase) <= 45 and not phrase.startswith("http"):
+            counts[phrase] += 1
 
-    # Also grab domain-like terms (e.g., "Large Language Model", "Deep Learning")
-    domain_terms = re.findall(r'\b([A-Za-z]+(?:\s+[A-Za-z]+){1,2})\s+(?:model|framework|platform|system|technology|approach|method|technique|protocol|standard)\b', report or "", re.IGNORECASE)
+    # Grab domain-specific multi-word technology/concept phrases
+    domain_terms = re.findall(
+        r'\b([A-Za-z][A-Za-z0-9-]+(?:\s+[A-Za-z][A-Za-z0-9-]+){0,2}\s+(?:model|framework|platform|system|technology|battery|storage|grid|algorithm|therapy|market))\b',
+        text,
+        re.IGNORECASE,
+    )
     for t in domain_terms:
-        candidates.add(t.strip())
+        clean = t.strip()
+        if 4 <= len(clean) <= 45:
+            counts[clean] += 2
 
-    # Add source orgs
-    for s in (sources or []):
-        if isinstance(s, str):
-            candidates.add(s.strip())
-
-    # Filter generic/common words
     stop = {
         "Executive Summary", "Key Findings", "Conclusion", "Introduction",
         "Table Of Contents", "Table of Contents", "This Report", "Based On",
         "According To", "Research Shows", "The Study", "Current State",
         "State Of The Art", "Future Directions", "Technical Challenges",
+        "Research Report", "Challenges", "Recommendations", "Sources",
+        "However", "Additionally", "Furthermore", "Moreover", "Overall",
+        "Therefore", "Meanwhile", "Finally", "Query", "Source",
     }
-    candidates = {c for c in candidates if c not in stop and len(c.split()) <= 4}
 
-    # Take up to 8 entities extracted from the actual report/sources
-    extra = list(candidates)[:8]
+    ranked = [
+        phrase
+        for phrase, _ in counts.most_common(30)
+        if phrase not in stop and len(phrase.split()) <= 4 and not phrase.isdigit()
+    ]
+    extra = ranked[:8]
     if not extra:
         return _generate_topic_graph(query)
 
-    # Build graph directly from the report's central topic + extracted entities
     central_id = "topic_root"
     nodes = [{"id": central_id, "label": label or "Research Topic", "type": "concept"}]
-    edges = []
     seen_ids = {central_id}
+    phrase_to_id = {}
 
     for phrase in extra:
         node_id = re.sub(r'[^a-z0-9]+', '_', phrase.lower()).strip('_')[:24]
-        if node_id in seen_ids:
+        if not node_id or node_id in seen_ids:
             continue
         seen_ids.add(node_id)
+        phrase_to_id[phrase] = node_id
 
-        # Simple type inference
         lower = phrase.lower()
-        if any(k in lower for k in ["lab", "inc", "corp", "ltd", "company", "openai", "google", "microsoft", "ibm", "amazon", "meta", "nvidia", "anthropic"]):
+        if any(k in lower for k in ["lab", "inc", "corp", "ltd", "company", "openai", "google", "microsoft", "ibm", "amazon", "meta", "nvidia", "anthropic", "iea", "fda", "who"]):
             ntype = "organization"
-        elif any(k in lower for k in ["model", "framework", "library", "api", "platform", "tool", "system", "algorithm"]):
+        elif any(k in lower for k in ["model", "framework", "library", "api", "platform", "tool", "system", "algorithm", "battery", "grid", "ai", "llm", "neural", "transformer"]):
             ntype = "technology"
-        elif any(k in lower for k in ["ai", "artificial intelligence", "machine learning", "deep learning", "neural", "transformer"]):
-            ntype = "technology"
-        elif any(k in lower for k in ["act", "law", "regulation", "policy", "standard", "directive"]):
-            ntype = "concept"
+        elif any(k in lower for k in ["usa", "china", "europe", "india", "japan", "uk", "global"]):
+            ntype = "location"
         else:
             ntype = "concept"
 
         nodes.append({"id": node_id, "label": phrase, "type": ntype})
 
-        # Connect to central node if one exists, otherwise first node
-        target = nodes[0]["id"]
-        edges.append({
-            "source": node_id,
-            "target": target,
-            "label": "related to",
-        })
+    # Extract sentence-level co-occurrence & typed semantic edges between entities
+    edges = []
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    verb_clues = [
+        ("develop", "develops"),
+        ("build", "builds"),
+        ("reduce", "reduces"),
+        ("lower", "lowers"),
+        ("increase", "increases"),
+        ("drive", "drives"),
+        ("enable", "enables"),
+        ("power", "powers"),
+        ("require", "requires"),
+        ("regulat", "regulates"),
+        ("adopt", "adopts"),
+        ("compet", "competes with"),
+        ("outperform", "outperforms"),
+        ("deploy", "deployed in"),
+        ("integrat", "integrates"),
+    ]
+
+    entity_nodes = [n for n in nodes if n["id"] != central_id]
+    connected = set()
+
+    for sent in sentences:
+        present = [n for n in entity_nodes if n["label"].lower() in sent.lower()]
+        if len(present) >= 2:
+            s_lower = sent.lower()
+            rel = next((label_v for stem, label_v in verb_clues if stem in s_lower), None)
+            if rel:
+                src_n, tgt_n = present[0], present[1]
+                edges.append({"source": src_n["id"], "target": tgt_n["id"], "label": rel})
+                connected.add(src_n["id"])
+                connected.add(tgt_n["id"])
+
+    # Ensure every entity connects meaningfully by type if not already linked in a sentence
+    type_rel = {
+        "organization": "operates in",
+        "technology": "enables",
+        "location": "adopts",
+        "person": "contributes to",
+        "concept": "shapes",
+    }
+    for n in entity_nodes:
+        if n["id"] not in connected:
+            if n["type"] == "organization":
+                tech = next((x for x in entity_nodes if x["type"] == "technology" and x["id"] != n["id"]), None)
+                if tech:
+                    edges.append({"source": n["id"], "target": tech["id"], "label": "develops"})
+                    continue
+            edges.append({
+                "source": n["id"],
+                "target": central_id,
+                "label": type_rel.get(n["type"], "influences"),
+            })
 
     return {"nodes": nodes, "edges": edges}
 

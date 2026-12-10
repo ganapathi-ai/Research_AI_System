@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --coastal: #1686a8;
+  --crimson: #d71927;
+  --cocoa: #8b5a3c;
+  --ink: #1e1713;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #f4f1ec;
+  color: var(--ink);
+  font-family: "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Bright Frosted Glass Card over full-bleed background */
+.glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 24px;
+  box-shadow: 0 18px 48px rgba(30, 23, 19, 0.12);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(22, 134, 168, 0.45);
+}
+
+/* Report Prose (High-Contrast Cocoa Ink on Bright Frosted Glass) */
+.report-prose h1,
+.report-prose h2,
+.report-prose h3 {
+  font-family: "Newsreader", Georgia, serif;
+  color: #1e1713;
+  font-weight: 600;
+  margin-top: 1.35em;
+  margin-bottom: 0.45em;
+}
+
+.report-prose h2 {
+  font-size: 1.5rem;
+  border-bottom: 1px solid rgba(139, 90, 60, 0.22);
+  padding-bottom: 0.35rem;
+}
+
+.report-prose h3 {
+  font-size: 1.18rem;
+  color: #1686a8;
+}
+
+.report-prose p {
+  margin: 0.7em 0;
+  line-height: 1.75;
+  color: #2f241d;
+}
+
+.report-prose ul,
+.report-prose ol {
+  padding-left: 1.25rem;
+  margin: 0.7em 0;
+}
+
+.report-prose li {
+  margin: 0.45em 0;
+  line-height: 1.7;
+  color: #2f241d;
+}
+
+.report-prose a {
+  color: #1686a8;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.report-prose hr {
+  border-color: rgba(139, 90, 60, 0.2);
+  margin: 1.4rem 0;
+}

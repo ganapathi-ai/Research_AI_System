@@ -47,13 +47,19 @@ async def health_check():
     """Health check endpoint for load balancers and Render."""
     return {"status": "ok"}
 
-# Serve the 3D frontend
-app.mount("/assets", StaticFiles(directory="landing_page"), name="assets")
+# Serve the Next.js static export (or fallback to landing_page)
+_frontend_dir = "frontend_next/out" if os.path.isdir("frontend_next/out") else "landing_page"
+if os.path.isdir(f"{_frontend_dir}/_next"):
+    app.mount("/_next", StaticFiles(directory=f"{_frontend_dir}/_next"), name="next_static")
+if os.path.isdir(f"{_frontend_dir}/images"):
+    app.mount("/images", StaticFiles(directory=f"{_frontend_dir}/images"), name="frontend_images")
+_assets_dir = f"{_frontend_dir}/assets" if os.path.isdir(f"{_frontend_dir}/assets") else _frontend_dir
+app.mount("/assets", StaticFiles(directory=_assets_dir), name="assets")
 
 @app.get("/")
 async def serve_frontend():
-    """Serves the stunning 3D glassmorphic UI."""
-    return FileResponse("landing_page/index.html")
+    """Serves the Next.js Research AI UI."""
+    return FileResponse(f"{_frontend_dir}/index.html")
 
 @app.get("/style.css")
 async def serve_css():
